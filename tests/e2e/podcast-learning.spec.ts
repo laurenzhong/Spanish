@@ -159,6 +159,34 @@ test("learns from a reviewed podcast with audio, transcript, words, and progress
   await expect(word).toBeFocused();
 });
 
+test("keeps podcast speed options visible and selectable near the top of the page", async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 320, height: 568 } : { width: 1280, height: 720 });
+  await page.goto(`/learn/media/${longFixtureStableKey}`);
+  await expect(page.getByText("播放器已就绪", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Speed/ }).click();
+
+  const menu = page.locator(".plyr__menu__container");
+  const slowest = menu.getByRole("menuitemradio").first();
+  await expect(slowest).toBeInViewport({ ratio: 1 });
+  await slowest.click({ trial: true, timeout: 5_000 });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+
+  if (isMobile) {
+    const navigation = page.getByRole("navigation", { name: "主要导航" });
+    const menuBox = (await menu.boundingBox())!;
+    expect(menuBox.y + menuBox.height).toBeLessThanOrEqual((await navigation.boundingBox())!.y);
+  }
+
+  const fastest = menu.getByRole("menuitemradio").last();
+  const speed = Number(await fastest.getAttribute("value"));
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await fastest.click();
+  await expect(page.locator(".media-detail__player audio")).toHaveJSProperty("playbackRate", speed);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+});
+
 test("keeps a compact player above the text while long transcripts follow and scroll", async ({ page }, testInfo) => {
   const mobile = testInfo.project.name === "mobile-chromium";
   const widths = mobile ? [320, 375, 768] : [1024, 1440, 1920];

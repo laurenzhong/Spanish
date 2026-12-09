@@ -13268,6 +13268,26 @@ body {
   width: 30px;
 }
 
+/* The sticky podcast player can sit near the top edge of the viewport. */
+.media-learning-workbench--podcast .plyr__menu__container {
+  top: calc(100% + 10px);
+  bottom: auto;
+  margin-bottom: 0;
+}
+
+.media-learning-workbench--podcast .plyr__menu__container::after {
+  top: auto;
+  bottom: 100%;
+  border-top-color: transparent;
+  border-bottom-color: var(--plyr-menu-background, #ffffffe6);
+}
+
+.media-learning-workbench--podcast .plyr__menu__container [role="menu"] {
+  max-block-size: 40dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
 .media-detail__player--audio-loading {
   aspect-ratio: auto;
 }
