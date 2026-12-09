@@ -6,7 +6,7 @@
 - [PR #100](https://github.com/laurenzhong/Spanish/pull/100) 合并至 `5457a44`，修复许可登记与调度；[PR #101](https://github.com/laurenzhong/Spanish/pull/101) 合并至 `5f1a2bd`，修复 MiniMax 数字时间戳。Vercel Production 部署 `8403853876` 与 `8404068963` 均成功。
 - [首轮生产验证](https://github.com/laurenzhong/Spanish/actions/runs/48261295960) 确认来源许可成功登记、真实转写与翻译成功，但旧适配器的词级校验未通过，本轮新增发布为 0。使用新版运行 [48263036078](https://github.com/laurenzhong/Spanish/actions/runs/48263036078)，北京时间 17:06 自动发布 `CNN 5 cosas 11/21/26` v1。短样本使用与日任务相同的真实处理用例，按实测音频修正时长并修订简介、难度和当集两处译文；双审及结构批准后由 Actions 完成正式发布。线上详情返回 200，正式播放投影 28/28 双语段、592 个有效词级时间戳，音频首段和中段 Range 都返回 206。
 - 本地测试：聚焦 Vitest 129 项、TypeScript、改动文件 ESLint、桌面 Chromium 工作流冒烟及生产构建通过。全量 Vitest 3055 通过、15 失败、1 跳过，同样 15 项在修复前 `5490025` 基线复现。全仓 ESLint 仍有既有的 3 个错误和 4 个警告。全量 Playwright 收集仍因既有 Lucía JSON import attribute 错误阻断。
-- 本次生产复验临时限制播客当日上限，正式日配额和可见范围保持。长集 `2405. La importancia de la voz, con Paco` 到达单条 15 分钟时限后保留草稿；短样本已验收，完整无人干预的常规日更产出待按后续自然调度核对。未进行登录态浏览器或 iPhone Safari 真机验收。
+- 本次生产复验临时限制播客当日上限，正式日配额和可见范围保持。工作流结论为 success，媒体自动发布阶段新增 1 集，当日累计 2 集，清理成功。两个长节目到达单条 15 分钟时限，另一个节目音频源请求失败，均保留草稿。短样本已验收，完整无人干预的常规日更产出待按后续自然调度核对。未进行登录态浏览器或 iPhone Safari 真机验收。
 
 ## 2026-11-28 `READ-TTS-IOS-001` 文章点词朗读超时（生产发布，待真机复验）
 
