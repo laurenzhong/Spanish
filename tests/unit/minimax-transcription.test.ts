@@ -78,6 +78,37 @@ describe("MiniMaxTranscriptionProvider", () => {
     expect((request?.body as FormData).get("timestamp_level")).toBe("word");
   });
 
+  it("preserves exact timestamps for the episode number and decimal tokens", async () => {
+    const provider = new MiniMaxTranscriptionProvider({
+      apiKey: "test-key",
+      timestampLevel: "word",
+      fetchImplementation: async () => response({
+        text: "Episodio 1793: una cifra de 1,6.",
+        segments: [
+          { start: 0, end: 0.5, text: "Episodio" },
+          { start: 0.5, end: 1.2, text: "1793:" },
+          { start: 1.2, end: 1.4, text: "una" },
+          { start: 1.4, end: 1.7, text: "cifra" },
+          { start: 1.7, end: 1.8, text: "de" },
+          { start: 1.8, end: 2.4, text: "1,6." },
+        ],
+      }),
+    });
+    const [segment] = (await provider.transcribe(input)).segments ?? [];
+    expect(segment?.words?.map((word) => ({
+      text: segment.text.slice(word.startOffset, word.endOffset),
+      startMs: word.startMs,
+      endMs: word.endMs,
+    }))).toEqual([
+      { text: "Episodio", startMs: 0, endMs: 500 },
+      { text: "1793", startMs: 500, endMs: 1200 },
+      { text: "una", startMs: 1200, endMs: 1400 },
+      { text: "cifra", startMs: 1400, endMs: 1700 },
+      { text: "de", startMs: 1700, endMs: 1800 },
+      { text: "1,6", startMs: 1800, endMs: 2400 },
+    ]);
+  });
+
   it("maps provider status errors and validates the existing 25 MB input gate", async () => {
     const fetchImplementation = vi.fn(async () => response({ error: "rate limited" }, 429));
     const provider = new MiniMaxTranscriptionProvider({ apiKey: "test-key", fetchImplementation });

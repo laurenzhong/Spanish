@@ -1,3 +1,4 @@
+import { mediaWordMatches } from "@/src/modules/media/domain/word-timeline";
 import { SpeechToTextError, type TranscriptSegment } from "./transcription";
 
 /** Group provider word units without estimating any time inside a unit. */
@@ -26,7 +27,7 @@ export function groupWordSegments(units: readonly TranscriptSegment[]): Transcri
         || current.text.length >= 240
         || /[.!?…][”"']?$/u.test(current.text))
     ) {
-      result.push(current);
+      if (current.words.length > 0) result.push(current);
       current = null;
     }
     if (!current) {
@@ -36,7 +37,7 @@ export function groupWordSegments(units: readonly TranscriptSegment[]): Transcri
     const base = current.text.length + separator.length;
     current.text += separator + text;
     current.endMs = unit.endMs;
-    const matches = Array.from(text.matchAll(/[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)?/gu));
+    const matches = mediaWordMatches(text);
     if (matches.length > 1) {
       throw new SpeechToTextError("provider-response-invalid", "The provider did not return word-level units.", false);
     }
@@ -49,6 +50,6 @@ export function groupWordSegments(units: readonly TranscriptSegment[]): Transcri
       });
     }
   }
-  if (current) result.push(current);
+  if (current?.words.length) result.push(current);
   return result;
 }
