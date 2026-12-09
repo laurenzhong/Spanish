@@ -1,3 +1,9 @@
+## 2026-12-09 `PODCAST-UI-001` 播客倍速菜单遮挡修复
+
+- 实现提交 `040cf0e`，分支 `codex/podcast-speed-menu`，基于 `main@46723fa`。`app/globals.css` 让播客设置菜单向下展开，倍速列表随视口限制高度并在菜单内滚动。`tests/e2e/podcast-learning.spec.ts` 覆盖首项可点、窄屏底栏遮挡及末项确实更新播放速率。
+- 隔离候选通过桌面和窄屏 Chromium 播客专项 8 项、iPhone 尺寸 WebKit 倍速专项 1 项、播放器相关 Vitest 49 项、TypeScript、改动文件 ESLint 和生产构建。共享工作树全量 Vitest 4,112 项通过、1 项跳过。全站 Playwright 收集仍被既有的 Lucía JSON 导入错误阻断。
+- 经 `main` 的 Vercel 自动发布，见[生产部署记录](https://github.com/laurenzhong/Spanish/deployments/Production)。后续在 iPhone Safari 或主屏 PWA 登录并打开播客，从齿轮菜单进入 Speed，滚动到末项并切换倍速。
+
 ## 2026-12-09 `CONTENT-WORKFLOW-RELIABILITY-002` 每日播客供给恢复
 
 - 基线 `main@5490025`。10 月集成后的处理用例要求结构化操作与受众范围，原登记步骤只同步音频主机和旧处理开关。所有者已确认 Language Reactor 既有许可涵盖新一期交由 MiniMax 转写、翻译，以及向当前资料库受众展示双语字幕和词级时间轴。GitHub 生产 Environment 保存这份配置，来源证据沿用现有白名单目录。现有资料库可见范围照旧。
