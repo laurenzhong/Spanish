@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, desc, eq, gte, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
 
 import type { Database } from "@/src/shared/db/client";
@@ -80,10 +81,6 @@ function reviewRecord(row: typeof schema.candidateReviews.$inferSelect): Candida
   };
 }
 
-function jsonEqual(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
-}
-
 function sourceConfigMatches(
   row: typeof schema.acquisitionSources.$inferSelect,
   input: RegisterContentSourceInput,
@@ -94,9 +91,9 @@ function sourceConfigMatches(
     && row.enabled === input.enabled
     && row.rightsStatus === input.rightsStatus
     && row.cursor === input.cursor
-    && jsonEqual(row.rightsPolicy, input.rightsPolicy)
-    && jsonEqual(row.schedule, input.schedule)
-    && jsonEqual(row.rateLimit, input.rateLimit);
+    && isDeepStrictEqual(row.rightsPolicy, input.rightsPolicy)
+    && isDeepStrictEqual(row.schedule, input.schedule)
+    && isDeepStrictEqual(row.rateLimit, input.rateLimit);
 }
 
 export function createDrizzleContentAcquisitionRepository(
@@ -246,12 +243,15 @@ export function createDrizzleContentAcquisitionRepository(
       };
     },
 
-    async registerSource(input) {
+    async registerSource(input, expectedRevision) {
       const [stable] = await database
         .select()
         .from(schema.acquisitionSources)
         .where(eq(schema.acquisitionSources.stableKey, input.stableKey))
         .limit(1);
+      if (expectedRevision !== undefined && stable?.revision !== expectedRevision) {
+        throw new ContentAcquisitionConflictError("Content source changed before registration.");
+      }
       if (stable) {
         if (
           stable.adapterType !== input.adapterType

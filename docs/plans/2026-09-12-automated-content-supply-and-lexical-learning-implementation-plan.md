@@ -968,6 +968,8 @@ workflow 使用 concurrency group 防止同一环境重叠运行，以 UTC 表�
 
 ### 15.4 首次受控运行
 
+2026-12-09 后续任务 `CONTENT-WORKFLOW-RELIABILITY-002` 在现有来源与受众内恢复播客每日处理和发布。登记已确认的 MiniMax 转写、翻译及双语词级字幕展示范围；用回归测试覆盖无授权、过期、仅私用、登记竞态和完整草稿复核。先在生产日任务内验证一集，再按既有日配额运行。见 [项目状态](../../PROJECT_STATUS.md)。
+
 按顺序执行：
 
 1. dry-run：一个 YouTube 频道、一个播客 RSS、一个文章 RSS，只发现元数据。

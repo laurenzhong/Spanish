@@ -9,6 +9,9 @@ test("daily content workflow is protected and stage-gated", async () => {
   expect(workflow).toContain("workflow_dispatch:");
   expect(workflow).toContain("article_mode:");
   expect(workflow).toContain("media_mode:");
+  expect(workflow).toContain("podcast_daily_limit:");
+  expect(workflow).toContain("inputs.podcast_daily_limit || vars.CONTENT_MEDIA_PODCAST_DAILY_LIMIT");
+  expect(workflow).toContain("LANGUAGE_REACTOR_PODCAST_MEDIA_PROCESSING: ${{ vars.LANGUAGE_REACTOR_PODCAST_MEDIA_PROCESSING }}");
   expect(workflow).toContain('default: "auto-publish"');
   expect(workflow).toContain("discover-only");
   expect(workflow).toContain("review-only");

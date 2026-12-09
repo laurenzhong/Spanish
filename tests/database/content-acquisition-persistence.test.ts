@@ -73,7 +73,7 @@ describe("content acquisition persistence", () => {
       expect.objectContaining({ rightsPolicy: { acquisition: "fixture-only" } }),
     ]);
 
-    const updated = await acquisition.registerSource({
+    const changedConfig = {
       id: sourceId,
       stableKey: "fixture.spanish.daily",
       adapterType: "fake",
@@ -88,8 +88,13 @@ describe("content acquisition persistence", () => {
       schedule: { cadence: "daily" },
       rateLimit: { requestsPerMinute: 1 },
       cursor: "page-1",
-    });
+    } as const;
+    const updated = await acquisition.registerSource(changedConfig, first.revision);
     expect(updated).toMatchObject({ displayName: "Fixture Spanish Daily", revision: 2 });
+    await expect(acquisition.registerSource({ ...changedConfig, cursor: "stale" }, first.revision))
+      .rejects.toThrow("Content source changed before registration");
+    expect(await acquisition.findSourceByStableKey(changedConfig.stableKey))
+      .toMatchObject({ cursor: "page-1", revision: updated.revision });
 
     await expect(acquisition.registerSource({
       id: "00000000-0000-4000-8000-000000000599",

@@ -136,6 +136,8 @@ Readlang 游标到达或超出本次链接列表尾部时从头开始。扫描�
 
 - Language Reactor 存在单条格式无效的记录时，发现仍按原页长度推进，符合来源门禁的其他节目可正常入候选库。目录响应结构错误和非空页全部无效分别记录 `LANGUAGE_REACTOR_DIRECTORY_INVALID`、`LANGUAGE_REACTOR_DIRECTORY_ITEMS_INVALID` 并保留游标。
 - 来源缺少共享媒体处理授权记录时，候选可保留元数据。需要新转写或翻译的候选在写处理记录前按 `MEDIA_PROCESSING_NOT_AUTHORIZED` 跳过；Actions 摘要中的 `processingNotAuthorized` 是本轮跳过数。已有共享记录仍须经过处理用例的实时校验。发布产出以正式目录为准。
+- `content-production` 的 `LANGUAGE_REACTOR_PODCAST_MEDIA_PROCESSING` 保存已确认的结构化处理许可。每日任务仅将有效的共享许可登记到现有启用、已核验的 Language Reactor 播客来源，并核对转写和翻译供应商均为 MiniMax。没有配置此变量时，音频主机登记保留已有许可。撤销处理许可时，应先清除环境变量，再撤销来源或清除其处理许可。
+- 手动运行可用 `podcast_daily_limit` 限制北京时间当日的播客发布总量。小范围生产验证可将其设为当天已发布数加一，并关闭文章阶段。只有新增正式版本且播放数据通过双语与词级校验，才算验证通过。
 - 已删除且存储引用已清空的产物不再进清理队列。并行清理已完成另一份相同删除请求时，当前请求不增加成功或延后数。
 
 - 429、5xx、网络超时：保留游标，修复来源或限流后重试；不要手工推进游标。

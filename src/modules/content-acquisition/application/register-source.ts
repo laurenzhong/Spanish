@@ -4,6 +4,7 @@ import { registerContentSourceSchema, type RegisterContentSourceInput } from "..
 export function registerContentSource(
   repository: ContentAcquisitionRepository,
   input: RegisterContentSourceInput,
+  expectedRevision?: number,
 ): Promise<ContentSourceRecord> {
-  return repository.registerSource(registerContentSourceSchema.parse(input));
+  return repository.registerSource(registerContentSourceSchema.parse(input), expectedRevision);
 }
