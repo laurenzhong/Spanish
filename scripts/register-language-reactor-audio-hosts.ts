@@ -16,7 +16,7 @@ const confirmation = "I_HAVE_AUTHORIZATION";
 
 export function buildLanguageReactorPodcastAudioPolicy(
   current: unknown,
-  environment: NodeJS.ProcessEnv,
+  environment: Readonly<Record<string, string | undefined>>,
   now = new Date(),
 ) {
   const policy = languageReactorRightsPolicySchema.parse(current);
