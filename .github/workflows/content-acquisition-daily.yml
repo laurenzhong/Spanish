@@ -35,6 +35,10 @@ on:
         required: false
         default: false
         type: boolean
+      podcast_daily_limit:
+        description: "Optional podcast publication cap for this dispatch, including today's existing publications"
+        required: false
+        type: string
 
 concurrency:
   group: content-acquisition-${{ github.ref }}
@@ -85,14 +89,17 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: pnpm content:register-readlang-links
-      - name: Register explicit Language Reactor audio redirect hosts
-        if: ${{ !inputs.media_canary_only && vars.LANGUAGE_REACTOR_PODCAST_AUDIO_HOSTS != '' }}
+      - name: Register Language Reactor podcast processing policy
+        if: ${{ !inputs.media_canary_only && (vars.LANGUAGE_REACTOR_PODCAST_AUDIO_HOSTS != '' || vars.LANGUAGE_REACTOR_PODCAST_MEDIA_PROCESSING != '') }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           MEDIA_VIDEO_HOSTING_CONFIRM: ${{ secrets.MEDIA_VIDEO_HOSTING_CONFIRM }}
           LANGUAGE_REACTOR_PODCAST_AUDIO_HOSTS: ${{ vars.LANGUAGE_REACTOR_PODCAST_AUDIO_HOSTS }}
+          LANGUAGE_REACTOR_PODCAST_MEDIA_PROCESSING: ${{ vars.LANGUAGE_REACTOR_PODCAST_MEDIA_PROCESSING }}
           LANGUAGE_REACTOR_PODCAST_TEMPORARY_MEDIA_PROCESSING: ${{ vars.LANGUAGE_REACTOR_PODCAST_TEMPORARY_MEDIA_PROCESSING || 'source-audio' }}
           LANGUAGE_REACTOR_PODCAST_RESET_CURSOR: ${{ vars.LANGUAGE_REACTOR_PODCAST_RESET_CURSOR || 'false' }}
+          CONTENT_MEDIA_STT_PROVIDER: ${{ vars.CONTENT_MEDIA_STT_PROVIDER || 'minimax' }}
+          CONTENT_MEDIA_TRANSLATION_PROVIDER: ${{ vars.CONTENT_MEDIA_TRANSLATION_PROVIDER || 'minimax' }}
         run: pnpm exec tsx scripts/register-language-reactor-audio-hosts.ts
       - name: Enable owner-authorized Language Reactor video processing
         env:
@@ -159,7 +166,7 @@ jobs:
           MINIMAX_TRANSCRIPTION_API_ENDPOINT: ${{ vars.MINIMAX_TRANSCRIPTION_API_ENDPOINT || 'https://api.minimax.cn/v1/speech_to_text' }}
           MEDIA_MODE: ${{ inputs.media_mode || vars.CONTENT_MEDIA_DAILY_MODE || 'auto-publish' }}
           MEDIA_VIDEO_DAILY_LIMIT: ${{ vars.CONTENT_MEDIA_VIDEO_DAILY_LIMIT || '10' }}
-          MEDIA_PODCAST_DAILY_LIMIT: ${{ vars.CONTENT_MEDIA_PODCAST_DAILY_LIMIT || '10' }}
+          MEDIA_PODCAST_DAILY_LIMIT: ${{ inputs.podcast_daily_limit || vars.CONTENT_MEDIA_PODCAST_DAILY_LIMIT || '10' }}
           MEDIA_SOURCE_LIMIT: ${{ vars.CONTENT_MEDIA_SOURCE_LIMIT || '10' }}
           CONTENT_MEDIA_SOURCE_TIMEOUT_MS: ${{ vars.CONTENT_MEDIA_SOURCE_TIMEOUT_MS || '180000' }}
           CONTENT_MEDIA_CANDIDATE_TIMEOUT_MS: ${{ vars.CONTENT_MEDIA_CANDIDATE_TIMEOUT_MS || '900000' }}
@@ -200,6 +207,9 @@ jobs:
         run: pnpm content:pipeline -- report --limit 100
       - name: Write redacted summary
         if: always()
+        env:
+          MEDIA_VIDEO_DAILY_LIMIT: ${{ vars.CONTENT_MEDIA_VIDEO_DAILY_LIMIT || '10' }}
+          MEDIA_PODCAST_DAILY_LIMIT: ${{ inputs.podcast_daily_limit || vars.CONTENT_MEDIA_PODCAST_DAILY_LIMIT || '10' }}
         run: |
           summarize_stage() {
             local label="$1"
@@ -239,7 +249,7 @@ jobs:
             echo "- Requested article limit: ${{ vars.CONTENT_ARTICLE_DAILY_LIMIT || '10' }}"
             echo "- Media mode: ${{ inputs.media_mode || vars.CONTENT_MEDIA_DAILY_MODE || 'auto-publish' }}"
             echo "- Video hosting canary only: ${{ inputs.media_canary_only }}"
-            echo "- Media targets: video=0 (paused), podcast=${{ vars.CONTENT_MEDIA_PODCAST_DAILY_LIMIT || '10' }}, bilingual subtitles required=${{ vars.CONTENT_MEDIA_REQUIRE_BILINGUAL_SUBTITLES || 'true' }}"
+            echo "- Media targets: video=$MEDIA_VIDEO_DAILY_LIMIT, podcast=$MEDIA_PODCAST_DAILY_LIMIT, bilingual subtitles required=${{ vars.CONTENT_MEDIA_REQUIRE_BILINGUAL_SUBTITLES || 'true' }}"
             summarize_stage "Articles" "$RUNNER_TEMP/article-daily.log"
             summarize_stage "Media" "$RUNNER_TEMP/media-daily.log"
           } >> "$GITHUB_STEP_SUMMARY"

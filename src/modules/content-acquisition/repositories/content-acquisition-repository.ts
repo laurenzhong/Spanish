@@ -151,7 +151,7 @@ export type ProcessingAttemptInput = Readonly<{
 }>;
 
 export interface ContentAcquisitionRepository {
-  registerSource(input: RegisterContentSourceInput): Promise<ContentSourceRecord>;
+  registerSource(input: RegisterContentSourceInput, expectedRevision?: number): Promise<ContentSourceRecord>;
   findSourceByStableKey(stableKey: string): Promise<ContentSourceRecord | null>;
   findSourceById?(sourceId: string): Promise<ContentSourceRecord | null>;
   createRun(input: Readonly<{

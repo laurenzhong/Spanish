@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { hasBilingualSubtitleTimeline, runDailyMediaPipeline } from "@/src/modules/content-acquisition/application/run-daily-media-pipeline";
-import { createVideoCandidateDraft } from "@/src/modules/content-acquisition/normalizers";
+import { createPodcastCandidateDraft, createVideoCandidateDraft } from "@/src/modules/content-acquisition/normalizers";
 import { mediaReviewInputHash, type MediaReviewInput } from "@/src/modules/content-acquisition/providers/media-review";
 import { CandidatePublisherRegistry } from "@/src/modules/content-acquisition/publishers";
 import type { ContentCandidateRecord, ContentSourceRecord } from "@/src/modules/content-acquisition/repositories";
@@ -35,6 +35,10 @@ function repository(sources: readonly ContentSourceRecord[]) {
     findCandidateById: vi.fn(async (candidateId: string): Promise<ContentCandidateRecord | null> => { void candidateId; return null; }),
     compareAndSwapCandidate: vi.fn(async (input: unknown): Promise<ContentCandidateRecord | null> => { void input; return null; }),
     recordProcessingAttempt: vi.fn(async () => undefined),
+    requestCandidateReprocessing: vi.fn(async (input: unknown): Promise<ContentCandidateRecord> => {
+      void input;
+      throw new Error("Unexpected reprocessing request");
+    }),
     getCandidateReview: vi.fn(async (candidateId: string): Promise<unknown> => { void candidateId; return null; }),
     saveCandidateReview: vi.fn(async (input: unknown) => input),
     markCandidatePublished: vi.fn(async () => undefined),
@@ -172,6 +176,77 @@ describe("runDailyMediaPipeline", () => {
     expect(repo.recordProcessingAttempt).not.toHaveBeenCalled();
     expect(createArtifactStore).not.toHaveBeenCalled();
   });
+
+  it("recovers a complete podcast without another ASR attempt and prioritizes it for a limited auto-publish run", async () => {
+    const podcast = source({ adapterType: "language-reactor", sourceKind: "podcast-feed", stableKey: "language-reactor.podcast-mix-es" });
+    const repo = repository([podcast]);
+    const draft = createPodcastCandidateDraft({
+      stableKey: "podcast.demo.episode", feedUrl: "https://example.test/feed", episodeGuid: "episode",
+      canonicalUrl: "https://example.test/episode", enclosureUrl: "https://example.test/audio.mp3",
+      enclosureMimeType: "audio/mpeg", enclosureByteSize: 100, playbackExpiresAt: null,
+      title: "Un episodio", summary: "Resumen", sourceName: "Demo", language: "es", region: "ES",
+      cefr: "A2", topics: ["topic.media"], durationMs: 1000, publicationDate: "2026-09-18T00:00:00Z",
+      fetchedAt: "2026-09-19T00:00:00Z", license: "licensed", attribution: "Demo",
+      licenseEvidence: "https://example.test/license", copyrightStatus: "cleared",
+      transcriptStatus: "asr", transcriptUrl: null,
+      segments: [{
+        index: 0, startMs: 0, endMs: 900, sourceText: "Hola.", translation: "你好。",
+        speaker: null, confidence: 1, sourceKind: "asr",
+        words: [{ startMs: 0, endMs: 900, startOffset: 0, endOffset: 4, text: "Hola" }],
+      }],
+      changeReason: "Ready transcript",
+    });
+    let candidate: ContentCandidateRecord = {
+      id: "ready", sourceId: podcast.id, externalItemId: draft.episodeGuid,
+      normalizedUrl: draft.canonicalUrl, title: draft.title, contentType: "podcast", language: "es",
+      metadata: { podcastDraft: draft }, publishedAt: null, contentHash: draft.contentHash,
+      rightsStatus: "verified", status: "failed", revision: 1, generationId: "initial",
+      lastActivityAt: new Date("2026-09-19"), rejectedAt: null, publicationStatus: "draft",
+      publicationRef: null, publishedCandidateRevision: null, publishedContentHash: null,
+      publishedAtInternal: null, archivedAt: null,
+    };
+    const older = { ...candidate, id: "older", status: "discovered" as const, lastActivityAt: new Date("2026-09-18"), metadata: {} };
+    repo.listCandidates.mockImplementation(async (input) => {
+      const { status } = input as { status: string };
+      return status === "failed" ? [candidate] : status === "discovered" ? [older] : [];
+    });
+    repo.findCandidateById.mockImplementation(async (id) => id === candidate.id ? candidate : older);
+    repo.requestCandidateReprocessing.mockImplementation(async (input) => {
+      const { generationId } = input as { generationId: string };
+      candidate = { ...candidate, revision: 2, generationId, status: "processing" };
+      return candidate;
+    });
+    repo.compareAndSwapCandidate.mockImplementation(async () => {
+      candidate = { ...candidate, revision: 3, status: "review_ready" };
+      return candidate;
+    });
+    const approvals = () => ["content-es-ES", "teaching-zh-CN", "structure"].map((dimension) => ({
+      dimension, status: "approved", candidateRevision: candidate.revision,
+      reviewerReference: "dsh-ai-owner-authorized-review",
+    }));
+    repo.getCandidateReview.mockImplementation(async () => ({ candidate, reviews: approvals() }));
+    const review = vi.fn();
+    const publisher = {
+      contentType: "podcast" as const,
+      publish: vi.fn(async () => ({ kind: "media" as const, stableKey: draft.stableKey, version: 1 })),
+      archive: vi.fn(async () => undefined),
+    };
+    const result = await runDailyMediaPipeline({
+      repository: repo as never,
+      resolveAdapter: async () => ({
+        key: "language-reactor",
+        discover: async () => ({ sourceStableKey: podcast.stableKey, cursor: null, nextCursor: null, estimatedCostMicros: 0, items: [] }),
+      }),
+      reviewProviders: { content: { dimension: "content-es-ES", review }, teaching: { dimension: "teaching-zh-CN", review } },
+      publishers: new CandidatePublisherRegistry([publisher]),
+    }, { mode: "auto-publish", dailyLimit: 1, defaultSourceLimit: 1, date: "2026-09-19", requireBilingualSubtitles: true });
+
+    expect(repo.requestCandidateReprocessing).toHaveBeenCalledWith(expect.objectContaining({ candidateId: "ready", expectedRevision: 1 }));
+    expect(review).not.toHaveBeenCalled();
+    expect(publisher.publish).toHaveBeenCalledWith(expect.objectContaining({ candidateId: "ready", candidateRevision: 3 }));
+    expect(result).toMatchObject({ published: 1, failures: [] });
+  });
+
 
   it("processes verified video sources before podcasts", async () => {
     const podcast = source({ id: "source-podcast", stableKey: "aaa.podcast", adapterType: "podcast-rss", sourceKind: "podcast-feed" });

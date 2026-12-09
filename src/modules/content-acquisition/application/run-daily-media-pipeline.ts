@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { ContentSourceAdapter } from "../adapters";
 import { isOwnerAuthorizedReviewerReference } from "../domain";
 import type { ContentAcquisitionRepository, ContentCandidateRecord, ContentSourceRecord, ContentWorkflowRepository } from "../repositories";
@@ -298,17 +299,22 @@ export async function runDailyMediaPipeline(
       const grant = mediaProcessingAuthorizationSchema.safeParse(source.rightsPolicy?.mediaProcessing);
       // The processing use case still revalidates the exact operations and current revisions.
       const hasSharedProcessingGrant = grant.success && grant.data.audience === "shared-learning";
-      const candidates = pending.flat().sort((left, right) => {
+      const candidates = pending.flat().map((candidate) => ({
+        candidate,
+        timelineReady: hasBilingualSubtitleTimeline(candidate),
+      })).sort((left, right) => {
         // A hosted, fully reviewed video can publish immediately. Prioritize it
         // over older unhosted drafts so the daily run makes forward progress
         // instead of consuming its quota on candidates that must be hosted.
-        const hostedRank = Number(hasHostedVideoAsset(right)) - Number(hasHostedVideoAsset(left));
-        return hostedRank || left.lastActivityAt.getTime() - right.lastActivityAt.getTime();
+        const hostedRank = Number(hasHostedVideoAsset(right.candidate)) - Number(hasHostedVideoAsset(left.candidate));
+        const subtitleRank = input.mode === "auto-publish" && input.requireBilingualSubtitles
+          ? Number(right.timelineReady) - Number(left.timelineReady) : 0;
+        return hostedRank || subtitleRank || left.candidate.lastActivityAt.getTime() - right.candidate.lastActivityAt.getTime();
       })
-        .filter((candidate) => {
+        .filter(({ candidate, timelineReady }) => {
           if (candidate.publicationStatus !== "draft") return false;
           if (!hasSharedProcessingGrant && input.requireBilingualSubtitles && dependencies.mediaRuntime
-            && !hasBilingualSubtitleTimeline(candidate)) {
+            && !timelineReady) {
             result.skipped += 1;
             skippedReasons.MEDIA_PROCESSING_NOT_AUTHORIZED = (skippedReasons.MEDIA_PROCESSING_NOT_AUTHORIZED ?? 0) + 1;
             return false;
@@ -318,14 +324,22 @@ export async function runDailyMediaPipeline(
         .slice(0, limit);
       for (let offset = 0; offset < candidates.length; offset += reviewConcurrency) {
         const batch = candidates.slice(offset, offset + reviewConcurrency);
-        await Promise.all(batch.map(async (candidate) => {
+        await Promise.all(batch.map(async ({ candidate, timelineReady }) => {
           try {
           const candidateSignal = AbortSignal.timeout(candidateTimeoutMs);
-          const processed = input.requireBilingualSubtitles
-            && dependencies.mediaRuntime
-            && !hasBilingualSubtitleTimeline(candidate)
-            ? await processDailyMediaCandidate({ repository: dependencies.repository, candidate, runtime: dependencies.mediaRuntime, now: dependencies.now, signal: candidateSignal })
-            : candidate;
+          let processed = candidate;
+          if (input.requireBilingualSubtitles && dependencies.mediaRuntime && !timelineReady) {
+            processed = await processDailyMediaCandidate({ repository: dependencies.repository, candidate, runtime: dependencies.mediaRuntime, now: dependencies.now, signal: candidateSignal });
+          } else if (candidate.status === "failed" && timelineReady) {
+            // Retry the state transition and validation while preserving the
+            // complete subtitle data already attached to this revision.
+            processed = await dependencies.repository.requestCandidateReprocessing({
+              candidateId: candidate.id,
+              expectedRevision: candidate.revision,
+              generationId: randomUUID(),
+              updatedAt: (dependencies.now ?? (() => new Date()))(),
+            });
+          }
           const prepared = processed.status === "review_ready"
             ? processed
             : processed.contentType === "video"
