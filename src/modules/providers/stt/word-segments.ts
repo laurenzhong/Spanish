@@ -41,12 +41,14 @@ export function groupWordSegments(units: readonly TranscriptSegment[]): Transcri
     if (matches.length > 1) {
       throw new SpeechToTextError("provider-response-invalid", "The provider did not return word-level units.", false);
     }
-    if (matches[0]) {
+    const match = matches[0];
+    if (match) {
+      const startOffset = base + (match.index ?? 0);
       current.words.push({
         startMs: unit.startMs,
         endMs: unit.endMs,
-        startOffset: base + matches[0].index,
-        endOffset: base + matches[0].index + matches[0][0].length,
+        startOffset,
+        endOffset: startOffset + match[0].length,
       });
     }
   }
