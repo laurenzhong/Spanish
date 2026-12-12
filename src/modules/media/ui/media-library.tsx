@@ -102,15 +102,13 @@ function MediaLibraryContent({ result, query, unavailable = false }: Readonly<{ 
           </div>
         ) : loading ? null : failed ? (
           <section className="media-library__empty" role="alert">
-            <p className="eyebrow">暂时无法读取</p><h2>媒体资料库暂时无法读取</h2>
-            <p>{error ?? "媒体资料库暂时无法读取，请稍后重试。"}</p>
+            <h2>媒体资料库暂时无法读取</h2>
+            {error ? <p>{error}</p> : null}
             <button type="button" onClick={() => void library.retry()}>重试</button>
           </section>
         ) : (
           <section className="media-library__empty">
-            <p className="eyebrow">{hasFilters ? "没有匹配内容" : "内容准备中"}</p>
             <h2>{hasFilters ? "换个筛选条件看看" : "媒体资料库正在准备中"}</h2>
-            <p>{hasFilters ? "当前条件下没有可播放的已发布内容。" : "通过审核的视频和播客会直接出现在这里，不会用示例卡片冒充真实内容。"}</p>
           </section>
         )}
         {hasMore && nextCursor ? (

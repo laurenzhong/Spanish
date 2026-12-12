@@ -40,7 +40,7 @@ export function PasswordForm({
   }
 
   if (!auth) {
-    return <p className="auth-message">当前环境尚未配置 Supabase Auth。</p>;
+    return <p className="auth-message">登录服务尚未启用，请联系管理员。</p>;
   }
 
   return (

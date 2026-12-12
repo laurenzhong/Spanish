@@ -6,11 +6,8 @@
 .corpus-lab button:disabled { opacity: .45; cursor: default; }
 .corpus-lab button:focus-visible, .corpus-lab a:focus-visible, .corpus-lab summary:focus-visible { outline: 2px solid var(--corpus-accent); outline-offset: 3px; }
 .corpus-lab svg { width: 18px; height: 18px; flex: 0 0 auto; }
-.corpus-lab-header { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding: 2px 0 28px; border-bottom: 1px solid var(--border); }
-.corpus-lab-header__eyebrow { color: var(--corpus-accent); letter-spacing: .16em; font-size: 10px; font-weight: 700; }
-.corpus-lab-header h1 { margin-top: 10px; font-size: 34px; font-weight: 650; letter-spacing: -.04em; }
-.corpus-lab-header__description { margin-top: 10px !important; color: var(--muted); font-size: 13px; line-height: 1.8; }
-.corpus-lab-header__index { font: italic 18px Georgia, serif; color: var(--muted); }
+.corpus-lab-header { padding-bottom: 22px; border-bottom: 1px solid var(--border); }
+.corpus-lab-header h1 { font-size: 34px; font-weight: 650; letter-spacing: -.04em; }
 .corpus-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 224px; gap: 52px; padding-top: 30px; align-items: start; }
 .corpus-main { min-width: 0; }
 .corpus-query { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px 5px 4px 15px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
@@ -59,15 +56,7 @@
 .corpus-context-detail p + p { margin-top: 14px; }
 .corpus-context-detail .corpus-context-detail__current { color: var(--foreground); }
 .corpus-context-detail .corpus-context-detail__edge { font-size: 11px; line-height: 1.7; font-family: inherit; }
-.corpus-guide { padding-top: 5px; position: sticky; top: 25px; }
-.corpus-guide__eyebrow { color: var(--corpus-accent); font-size: 10px; letter-spacing: .06em; }
-.corpus-guide h2 { margin-top: 22px; font-size: 26px; font-weight: 450; line-height: 1.65; letter-spacing: -.025em; }
-.corpus-guide > p:not(:first-child) { margin-top: 16px; font-size: 12px; line-height: 2; color: var(--muted); }
-.corpus-guide ol { display: grid; gap: 23px; margin: 29px 0 25px; padding: 25px 0 0; border-top: 1px solid var(--border); list-style: none; }
-.corpus-guide li { display: flex; gap: 13px; }
-.corpus-guide li > span { padding-top: 2px; font: italic 12px Georgia, serif; color: var(--corpus-accent); }
-.corpus-guide strong { font-size: 12px; font-weight: 550; }
-.corpus-guide li p, .corpus-guide details p { margin-top: 6px; font-size: 11px; color: var(--muted); line-height: 1.95; }
+.corpus-guide { padding-top: 5px; position: sticky; top: 25px; font-size: 12px; color: var(--muted); line-height: 1.95; }
 .corpus-guide summary { min-height: 44px; padding: 12px 0; font-size: 11px; color: var(--muted); }
 .corpus-comparison { margin: 5px 0 18px; padding: 16px; border: 1px solid var(--border); border-radius: 6px; background: var(--corpus-wash); }
 .corpus-comparison > header, .corpus-comparison > header > div { display: flex; align-items: center; gap: 8px; }
@@ -91,6 +80,6 @@
 .corpus-empty p { max-width: 380px; margin: 14px auto 24px; font-size: 12px; color: var(--muted); line-height: 2; }
 .corpus-initial-placeholder { display: grid; gap: 20px; }
 .corpus-initial-placeholder > div { min-height: 165px; border-bottom: 1px solid var(--border); background: linear-gradient(100deg, var(--surface-soft), var(--surface)); opacity: .7; }
-@media (max-width: 1100px) { .corpus-workspace { gap: 30px; grid-template-columns: minmax(0, 1fr) 190px; } .corpus-guide h2 { font-size: 23px; } }
-@media (max-width: 800px) { .corpus-workspace { grid-template-columns: minmax(0, 1fr); padding-top: 22px; } .corpus-guide { position: static; border-top: 1px solid var(--border); padding-top: 22px; } .corpus-guide > h2, .corpus-guide > p:not(:first-child), .corpus-guide ol { display: none; } .corpus-guide__eyebrow { margin-bottom: 4px !important; } }
-@media (max-width: 480px) { .corpus-lab { padding: 10px 0 40px; } .corpus-lab-header { padding-bottom: 22px; } .corpus-lab-header h1 { font-size: 28px; } .corpus-lab-header__description { font-size: 12px; } .corpus-lab-header__index { display: none; } .corpus-query { gap: 7px; padding-left: 11px; } .corpus-query input { font-size: 16px; } .corpus-query button { padding: 0 12px; gap: 8px; } .corpus-query button svg { display: none; } .corpus-query-options { gap: 1px; } .corpus-query-options button { font-size: 10px; padding: 7px 5px; } .corpus-type-tabs { gap: 22px; } .corpus-example { grid-template-columns: 22px minmax(0, 1fr); gap: 4px; padding-top: 22px; } .corpus-example__text { font-size: 18px; line-height: 1.9; } .corpus-example__actions { gap: 4px 9px; } .corpus-tool { font-size: 10px !important; gap: 5px; } .corpus-source-link { font-size: 10px; gap: 5px; } .corpus-source-link svg { width: 15px; } .corpus-comparison { padding: 11px; } .corpus-pagination { gap: 15px; } }
+@media (max-width: 1100px) { .corpus-workspace { gap: 30px; grid-template-columns: minmax(0, 1fr) 190px; } }
+@media (max-width: 800px) { .corpus-workspace { grid-template-columns: minmax(0, 1fr); padding-top: 22px; } .corpus-guide { position: static; border-top: 1px solid var(--border); padding-top: 12px; } .corpus-guide > p { display: none; } }
+@media (max-width: 480px) { .corpus-lab { padding: 10px 0 40px; } .corpus-lab-header h1 { font-size: 28px; } .corpus-query { gap: 7px; padding-left: 11px; } .corpus-query input { font-size: 16px; } .corpus-query button { padding: 0 12px; gap: 8px; } .corpus-query button svg { display: none; } .corpus-query-options { gap: 1px; } .corpus-query-options button { font-size: 10px; padding: 7px 5px; } .corpus-type-tabs { gap: 22px; } .corpus-example { grid-template-columns: 22px minmax(0, 1fr); gap: 4px; padding-top: 22px; } .corpus-example__text { font-size: 18px; line-height: 1.9; } .corpus-example__actions { gap: 4px 9px; } .corpus-tool { font-size: 10px !important; gap: 5px; } .corpus-source-link { font-size: 10px; gap: 5px; } .corpus-source-link svg { width: 15px; } .corpus-comparison { padding: 11px; } .corpus-pagination { gap: 15px; } }

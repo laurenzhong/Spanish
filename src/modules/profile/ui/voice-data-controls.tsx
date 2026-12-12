@@ -107,9 +107,8 @@ export function VoiceDataControls({ onError, retryToken = 0, showError = true }:
   return (
     <section className="privacy-permissions" aria-labelledby="voice-data-controls-title" data-testid="voice-data-controls">
       <header>
-        <p className="eyebrow eyebrow--accent">语音隐私</p>
         <h2 id="voice-data-controls-title">已保存的录音与转写</h2>
-        <p>普通练习录音不会出现在这里；这里的删除只影响原始语音资料，不删除能力证据。</p>
+        <p>不含普通练习录音。删除录音或转写会保留能力证据。</p>
       </header>
       {loading ? <p className="surface-state__message">正在读取语音资料……</p> : null}
       {!loading && loadError && showError ? <div className="profile-data-warning" role="alert"><span>已保存的语音资料暂时不可用。</span><button type="button" onClick={() => { setLoading(true); setReloadToken((token) => token + 1); }}>重试</button></div> : null}

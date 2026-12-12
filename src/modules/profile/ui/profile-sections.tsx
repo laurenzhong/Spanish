@@ -85,7 +85,7 @@ export function ProfileSections() {
         {activeSection === "progress" ? <>
           {errorNotice}
           <ProfileOverviewPanel onError={() => setSectionError(true)} retryToken={retryToken} showError={false} />
-          <LearningHeatmap onError={() => setSectionError(true)} retryToken={retryToken} showError={false} />
+          <LearningHeatmap />
         </> : null}
       </section>
 

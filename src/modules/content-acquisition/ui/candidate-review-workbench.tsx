@@ -63,7 +63,7 @@ export function CandidateReviewWorkbench({ initialData }: Readonly<{ initialData
       const refreshed = await fetch(`/api/v1/internal/content-workflow/candidates/${encodeURIComponent(data.candidate.id)}`, { cache: "no-store" });
       const refreshedPayload = await refreshed.json() as { data?: { candidate?: CandidateReviewWorkbenchData } };
       if (refreshedPayload.data?.candidate) setData(refreshedPayload.data.candidate);
-      setMessage("已保存。当前版本的审核记录已更新。");
+      setMessage("已保存。");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "操作失败，请重试。");
     } finally {
@@ -75,7 +75,7 @@ export function CandidateReviewWorkbench({ initialData }: Readonly<{ initialData
     <main className="page-stack candidate-review">
       <header className="candidate-review__header">
         <Link href="/me/content-workflow" aria-label="返回内容工作流">←</Link>
-        <div><p className="eyebrow">{data.candidate.contentType} · revision {data.candidate.revision}</p><h1>{data.candidate.title}</h1><p>{data.source.displayName} · {data.candidate.language} · {data.candidate.status}</p></div>
+        <div><p className="eyebrow">{data.candidate.contentType} · 修订版 {data.candidate.revision}</p><h1>{data.candidate.title}</h1><p>{data.source.displayName} · {data.candidate.language} · {data.candidate.status}</p></div>
         <span>{data.candidate.publicationStatus}</span>
       </header>
 
@@ -93,7 +93,7 @@ export function CandidateReviewWorkbench({ initialData }: Readonly<{ initialData
 
         <aside className="candidate-review__controls" aria-labelledby="candidate-review-title">
           <h2 id="candidate-review-title">审核门禁</h2>
-          <p>审核身份：DSH AI（所有者授权），不是人工母语者或教学专家签字。历史 `codex-ai-owner-authorized-review` 记录保持不变，新记录写入 `dsh-ai-owner-authorized-review`。</p>
+          <p>新审核由所有者授权的 DSH AI 完成，记录不代表人工签字。</p>
           <label htmlFor="review-notes">审核备注</label>
           <textarea id="review-notes" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={4000} placeholder="记录判断依据或需要修改的内容" />
           {dimensions.map(([dimension, label]) => {
@@ -102,7 +102,7 @@ export function CandidateReviewWorkbench({ initialData }: Readonly<{ initialData
           })}
           <button className="secondary-action" disabled={pending || !notes.trim() || data.candidate.publicationStatus !== "draft"} onClick={() => void mutate("reprocess", { expectedRevision: data.candidate.revision, notes })}>按备注重新处理</button>
           {data.candidate.publicationStatus === "published" ? <button className="danger-action" disabled={pending || !data.publisherAvailable} onClick={() => void mutate("archive", { expectedRevision: data.candidate.revision })}>撤下内容</button> : <button className="primary-action" disabled={pending || !publishable} onClick={() => void mutate("publish", { expectedRevision: data.candidate.revision, expectedContentHash: data.candidate.contentHash })}>显式发布</button>}
-          {!data.publisherAvailable ? <p role="status">当前内容类型尚无正式 publisher；发布与撤下保持禁用。</p> : null}
+          {!data.publisherAvailable ? <p role="status">此类内容暂不支持发布或撤下。</p> : null}
           {message ? <p role="status">{message}</p> : null}
         </aside>
       </div>

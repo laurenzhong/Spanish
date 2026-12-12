@@ -64,7 +64,6 @@ function DayDetail({ day }: Readonly<{ day: HeatmapDay }>) {
   return (
     <div className="learning-heatmap__detail" data-testid="heatmap-day-detail">
       <div>
-        <p className="eyebrow eyebrow--accent">当天记录</p>
         <h3>{formatDate(day.date)}</h3>
       </div>
       <div className="learning-heatmap__detail-metrics">
@@ -143,40 +142,26 @@ export function LearningHeatmap({ onError, retryToken = 0, showError = true }: L
 
   return (
     <section className="learning-heatmap profile-dashboard__section" data-testid="learning-heatmap" aria-labelledby="learning-heatmap-title">
-      {error && showError ? (
-        <div className="profile-data-warning" role="alert">
-          <span>暂时无法读取学习活动，当前只显示空状态。</span>
-          <button onClick={() => void loadHeatmap()} type="button">重试</button>
-        </div>
-      ) : null}
       <div className="section-heading learning-heatmap__heading">
         <div>
-          <p className="eyebrow eyebrow--accent">有效学习</p>
           <h2 id="learning-heatmap-title">最近 12 周活动</h2>
-          <p>只记录前台且有近期活动的有效学习时间，不参与能力评分，也不惩罚中断。</p>
+          {!error ? <p>只统计前台活动时长，不参与能力评分。</p> : null}
         </div>
-        <div className="learning-heatmap__totals" aria-label="学习活动摘要">
+        {!error ? <div className="learning-heatmap__totals" aria-label="学习活动摘要">
           <strong>{heatmap.totals.activeDays}</strong>
           <span>有记录的天数 · {formatMinutes(heatmap.totals.totalMinutes)}</span>
-        </div>
+        </div> : null}
       </div>
 
-      {heatmap.totals.activeDays === 0 ? (
-        error ? (
-          // A failed read used to fall through to the empty state above, so a
-          // network or 503 looked exactly like "you have never learned". Say
-          // which one it is, even when the section renders its own notice.
-          <div className="learning-heatmap__empty" data-testid="learning-heatmap-unavailable">
-            <strong>暂时无法读取学习活动</strong>
-            <span>这次没有取到你的活动记录，因此这里无法显示；这不代表你没有学习。</span>
-            <button onClick={() => void loadHeatmap()} type="button">重试</button>
-          </div>
-        ) : (
-          <div className="learning-heatmap__empty" data-testid="learning-heatmap-empty">
-            <strong>还没有有效学习记录</strong>
-            <span>这里只统计被记录下来的有效学习：在前台完成、且有实际表达或活动的练习。学习时长不参与能力评分，也不惩罚中断。</span>
-          </div>
-        )
+      {error ? (
+        <div className="learning-heatmap__empty" data-testid="learning-heatmap-unavailable" role={showError ? "alert" : "status"}>
+          <strong>暂时无法读取学习活动</strong>
+          <button onClick={() => void loadHeatmap()} type="button">重试</button>
+        </div>
+      ) : heatmap.totals.activeDays === 0 ? (
+        <div className="learning-heatmap__empty" data-testid="learning-heatmap-empty">
+          <strong>还没有有效学习记录</strong>
+        </div>
       ) : <>
       <div className="learning-heatmap__scroll" role="group" aria-label="最近 12 周学习活动">
         <div className="learning-heatmap__weekdays" aria-hidden="true">

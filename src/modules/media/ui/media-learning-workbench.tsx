@@ -519,7 +519,7 @@ function MediaLearningWorkbenchSession({ playback, playerFactory, nativeVideoFac
       <p className="media-player-status" role={playerError ? "alert" : "status"}>{playerError ?? playerStatusLabels[playerState]}</p>
       {playerError ? <button aria-label="重试播放" className="media-player-retry" onClick={retryPlayer} type="button">重试播放</button> : null}
       {progressSyncState === "conflict" ? <div className="media-progress-status is-error" role="alert">
-        <p>进度已在其他页面更新。重新读取服务器进度后即可继续同步，不需要刷新整个页面。</p>
+        <p>进度已在其他页面更新，请重新读取后继续同步。</p>
         <button aria-label="重新读取服务器进度" className="media-player-retry" disabled={progressRecoveryBusy} onClick={() => void recoverProgress()} type="button">{progressRecoveryBusy ? "正在读取…" : "重新读取服务器进度"}</button>
       </div>
         : progressSyncState === "error" ? <p className="media-progress-status is-error" role="status">本次进度未能同步，暂停或继续播放时会重试。</p>

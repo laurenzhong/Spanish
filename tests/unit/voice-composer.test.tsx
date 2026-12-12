@@ -36,6 +36,20 @@ describe("VoiceComposer", () => {
 
   afterEach(() => cleanup());
 
+  it("announces transcription once while the voice draft is pending", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
+    try {
+      render(<VoiceComposer onCancel={vi.fn()} onChange={vi.fn()} onSubmit={vi.fn()} value="" />);
+      await user.click(screen.getByRole("button", { name: "使用语音输入" }));
+      await user.click(screen.getByRole("button", { name: "结束录音" }));
+      expect(screen.getByRole("status")).toHaveTextContent("正在整理语音");
+      expect(screen.getAllByText(/正在整理语音/)).toHaveLength(1);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
   it("keeps send disabled until text is present", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

@@ -109,11 +109,11 @@ test("offers explicit source choices and generates a private scenario only after
   await generatorTrigger.click();
   await expect(page.getByRole("radio", { name: /按主题/u })).toBeChecked();
   await expect(page.getByRole("radio", { name: /用收藏表达/u })).toBeVisible();
-  await expect(page.getByRole("radio", { name: /从阅读迁移/u })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "用阅读选区", exact: true })).toBeVisible();
   await expect(page.getByRole("radio", { name: /练近期难点/u })).toBeVisible();
   await page.getByLabel("练习主题").fill("在药店询问用法");
   await page.getByRole("button", { name: "确认生成私人场景" }).click();
-  await expect(page.getByText("私人场景已经保存，可以立即开始。")).toBeVisible();
+  await expect(page.getByText("私人场景已保存")).toBeVisible();
   await expect(page.getByRole("link", { name: "查看并开始" })).toHaveAttribute("href", "/explore/scenarios/personal.20000000-0000-4000-8000-000000000001");
   expect(generationRequest).toMatchObject({ header: expect.stringMatching(/^generate-/u), body: { source: { sourceType: "topic", topic: "在药店询问用法" } } });
   const dimensions = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));

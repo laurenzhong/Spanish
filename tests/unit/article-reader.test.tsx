@@ -140,7 +140,8 @@ describe("normalized article reader", () => {
     render(<ArticleReader article={result.article} />);
     await user.click(screen.getByRole("button", { name: "设置" }));
     expect(screen.getByRole("heading", { name: "Serene Woman 女声" })).toBeInTheDocument();
-    expect(screen.getByText("Serene Woman")).toBeInTheDocument();
+    expect(screen.getAllByText(/Serene Woman/u)).toHaveLength(1);
+    expect(screen.getByRole("combobox", { name: "字号" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "TTS 速度" })).toHaveValue("1");
     await user.click(screen.getByRole("button", { name: "试听 Serene Woman 女声" }));
     expect(speech.attempts.at(-1)).toMatchObject({ lang: "es-ES", rate: 1 });
@@ -232,6 +233,8 @@ describe("normalized article reader", () => {
     if (!token) throw new Error("word token missing");
     await user.click(token);
     await waitFor(() => expect(controller).toBeDefined());
+    expect(screen.getAllByText(/正在生成/u)).toHaveLength(1);
+    expect(screen.getByText("正在生成解释……")).toHaveAttribute("role", "status");
     controller?.enqueue(encoder.encode(JSON.stringify({ type: "delta", text: '{"meaning":"咖' }) + "\n"));
     await waitFor(() => expect(screen.getByText("咖")).toBeInTheDocument());
     controller?.enqueue(encoder.encode(JSON.stringify({ type: "delta", text: '啡","partOfSpeech":"名词","contextualMeaning":"这里指咖啡馆。","example":"Voy a la cafetería."' }) + "\n"));
@@ -275,6 +278,7 @@ describe("normalized article reader", () => {
     if (!paragraph) throw new Error("article paragraph missing");
     fireEvent.mouseUp(paragraph);
     expect(screen.queryByRole("button", { name: "解析所选句子" })).not.toBeInTheDocument();
+    expect(screen.queryAllByText("点击下方按钮解析")).toHaveLength(0);
     expect(tokens.slice(0, 3).every((token) => token.classList.contains("is-translation-selection"))).toBe(true);
     await waitFor(() => expect(screen.getByText("这句话交代了人物进入咖啡馆的时间、地点和原因。")).toBeInTheDocument());
     const requestBody = JSON.parse(String(fetchMock.mock.calls.find(([input]) => String(input).includes("word-explanation"))?.[1]?.body)) as { word?: string; selectionType?: string };

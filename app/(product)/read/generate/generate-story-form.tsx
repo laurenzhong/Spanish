@@ -80,12 +80,10 @@ export function GenerateStoryForm() {
     <section className="read-generate" aria-labelledby="generate-story-heading">
       <div className="read-generate__topbar">
         <Link className="text-link" href="/read">← 返回阅读</Link>
-        <span aria-hidden="true">阅读 / Generate Story</span>
       </div>
       <div className="read-generate__body">
-        <p className="read-generate__eyebrow">阅读工具</p>
         <h1 id="generate-story-heading">Generate Story</h1>
-        <p className="read-generate__intro">为今天的阅读练习定制一篇西语文章，生成后会自动保存到你的 My Texts。</p>
+        <p className="read-generate__intro">生成后可在「已保存」中查看。</p>
         <form className="read-generate__form" onSubmit={submit}>
           <label htmlFor="story-prompt">主题或提示词</label>
           <textarea id="story-prompt" value={form.prompt} onChange={(event) => update("prompt", event.target.value)} placeholder="例如：在社区花园认识新朋友" maxLength={500} required />

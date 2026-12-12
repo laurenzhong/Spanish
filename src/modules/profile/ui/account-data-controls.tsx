@@ -85,7 +85,6 @@ export function AccountDataControls({ onError, retryToken = 0, showError = true 
   return (
     <section className="privacy-permissions" aria-labelledby="account-data-controls-title" data-testid="account-data-controls">
       <header>
-        <p className="eyebrow eyebrow--accent">账号数据</p>
         <h2 id="account-data-controls-title">删除我的账号数据</h2>
         <p>删除训练、画像、对话、关系记忆和保存的语音资料；共享内容和人物设定不受影响。</p>
         {summaryLoading ? <p className="surface-state__message">正在读取账号数据概览……</p> : null}

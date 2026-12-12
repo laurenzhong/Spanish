@@ -82,9 +82,8 @@ export function MemoryDataControls({ onError, retryToken = 0, showError = true }
   return (
     <section className="privacy-permissions" aria-labelledby="memory-data-controls-title" data-testid="memory-data-controls">
       <header>
-        <p className="eyebrow eyebrow--accent">隐私与数据</p>
         <h2 id="memory-data-controls-title">我的关系记忆</h2>
-        <p>这些资料只用于你授权的角色关系。删除后会同时撤销相关共享，能力证据不会被删除。</p>
+        <p>仅授权的角色可见。删除记忆会撤销相关共享，保留能力证据。</p>
       </header>
       {loading ? <p className="surface-state__message">正在读取关系记忆……</p> : null}
       {!loading && loadError && showError ? <div className="profile-data-warning" role="alert"><span>关系记忆暂时不可用。</span><button type="button" onClick={() => { setLoading(true); setReloadToken((token) => token + 1); }}>重试</button></div> : null}

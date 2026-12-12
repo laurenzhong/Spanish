@@ -170,7 +170,9 @@ test("opens reader tools on demand and explains a selected word", async ({ page 
   await page.getByRole("button", { name: "设置" }).click();
   const settings = page.getByRole("dialog", { name: "设置" });
   await expect(settings.getByRole("heading", { name: "Serene Woman 女声" })).toBeVisible();
-  await expect(settings.getByText("Serene Woman", { exact: true })).toBeVisible();
+  await expect(settings.getByText(/Serene Woman/u)).toHaveCount(1);
+  await expect(settings.getByRole("button", { name: "试听 Serene Woman 女声" })).toBeVisible();
+  await expect(settings.getByRole("combobox", { name: "字号" })).toBeVisible();
 
   if (wideDesktop) await page.getByRole("heading", { name: "Una conversación que empieza con un café" }).click();
   else await page.locator(".article-reader__scrim").click({ position: { x: 8, y: 8 } });
