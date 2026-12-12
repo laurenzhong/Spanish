@@ -76,7 +76,9 @@ export async function runLuciaProactiveDaily(now = new Date()): Promise<LuciaPro
 
 async function main(): Promise<void> {
   const result = await runLuciaProactiveDaily();
-  process.stdout.write(`${JSON.stringify(result)}\n`);
+  // The scheduler runs in a public repository. Keep identifiers out of its logs.
+  const summary = { ...result, results: result.results.map(({ status, reason }) => ({ status, reason })) };
+  process.stdout.write(`${JSON.stringify(summary)}\n`);
   if (result.failed > 0) process.exitCode = 1;
 }
 
@@ -88,7 +90,9 @@ if (entryPoint && import.meta.url === pathToFileURL(entryPoint).href) {
   // 2026-10-22 scheduled run hard to diagnose. Write synchronously so the line
   // survives the immediate exit.
   const reportFailure = (reason: string, error: unknown): never => {
-    writeSync(2, `${proactiveFailurePayload(reason, error)}\n`);
+    const code = (error as { code?: unknown } | null)?.code;
+    const failure = Object.assign(new Error("Lucía proactive run failed."), { code });
+    writeSync(2, `${proactiveFailurePayload(reason, failure)}\n`);
     process.exit(1);
   };
   process.on("unhandledRejection", (reason: unknown) => reportFailure("unhandled-rejection", reason));

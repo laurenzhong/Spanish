@@ -2,6 +2,13 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 describe("Lucía proactive workflow", () => {
+  it("keeps user and message identifiers and raw exceptions out of public CI logs", () => {
+    const runner = readFileSync("scripts/run-lucia-proactive.ts", "utf8");
+    expect(runner).toContain("result.results.map(({ status, reason }) => ({ status, reason }))");
+    expect(runner).not.toContain("JSON.stringify(result)");
+    expect(runner).not.toContain("proactiveFailurePayload(reason, error)");
+  });
+
   it("fails the workflow when proactive generation fails", () => {
     const workflow = readFileSync(".github/workflows/lucia-proactive-daily.yml", "utf8");
 
