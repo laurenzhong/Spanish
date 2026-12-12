@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { conversationCharacterVersion } from "../../src/modules/conversation/domain/character-catalog";
 import { installReadAloud } from "./fixtures/read-aloud";
 
 const e2eBaseUrl = `http://127.0.0.1:${process.env.PLAYWRIGHT_PORT ?? "3100"}`;
@@ -91,49 +92,68 @@ test("completes content-pack listening, reading, and typing before oral verifica
 
 test("retries an incomplete Lucía stream without duplicating the character message", async ({ page }) => {
   await authenticate(page);
-  let attempts = 0;
-  await page.route("**/api/v1/conversations/lucia", async (route) => {
-    if (route.request().method() === "GET") {
-      await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not configured" }) });
-      return;
-    }
-    await route.continue();
-  });
+  const characterVersion = conversationCharacterVersion("lucia")!;
+  const requests: {
+    clientMessageId: string;
+    generationId: string;
+    characterVersion: number;
+    supersedes?: { generationId: string; visibleBubbleCount: number };
+  }[] = [];
+  let historyAvailable = false;
+  await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: { error: { code: "e2e-unmocked-api" } } }));
+  await page.route("**/api/v1/conversations/lucia", (route) => historyAvailable
+    ? route.fulfill({ json: { data: { characterKey: "lucia", contactStatus: "active", canSend: true, readOnly: false, messages: [] } } })
+    : route.fulfill({ status: 404, json: { error: "not configured" } }));
   await page.route("**/api/v1/conversations/lucia/stream", async (route) => {
-    attempts += 1;
-    const body = route.request().postDataJSON() as { generationId: string };
-    const messageId = "e2e-lucia-message";
-    if (attempts === 1) {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/x-ndjson",
-        body: [
-          JSON.stringify({ type: "meta", protocolVersion: "v1", characterKey: "lucia", characterVersion: 1, generationId: body.generationId, messageId }),
-          JSON.stringify({ type: "delta", generationId: body.generationId, messageId, text: "Parcial" }),
-        ].join("\n") + "\n",
-      });
-      return;
-    }
+    const body = route.request().postDataJSON() as (typeof requests)[number];
+    requests.push(body);
+    const { generationId } = body;
+    const messageId = `reply-${generationId}`;
+    const partial = requests.length === 1;
     await route.fulfill({
       status: 200,
       contentType: "application/x-ndjson",
       body: [
-        JSON.stringify({ type: "meta", protocolVersion: "v1", characterKey: "lucia", characterVersion: 1, generationId: body.generationId, messageId }),
-        JSON.stringify({ type: "delta", generationId: body.generationId, messageId, text: "¡Hola! Qué alegría leerte." }),
-        JSON.stringify({ type: "done", generationId: body.generationId, messageId }),
-      ].join("\n") + "\n",
+        { type: "meta", protocolVersion: "v1", characterKey: "lucia", characterVersion, generationId, messageId },
+        { type: "delta", generationId, messageId, text: partial ? "Parcial" : "¡Hola! Qué alegría leerte." },
+        ...(partial ? [] : [{ type: "done", generationId, messageId }]),
+      ].map((event) => JSON.stringify(event)).join("\n") + "\n",
     });
   });
 
   await page.goto("/chat/lucia");
   const composer = page.getByRole("textbox", { name: "写下你想对 Lucía 说的话" });
+  const unavailable = page.getByTestId("conversation-persistence-status");
+  await expect(unavailable).toBeVisible();
+  await expect(composer).toBeDisabled();
+  await expect(page.getByRole("button", { name: "发送消息" })).toBeDisabled();
+  expect(requests).toHaveLength(0);
+  historyAvailable = true;
+  await unavailable.getByRole("button", { name: "重试" }).click();
+  await expect(composer).toBeEnabled();
   await composer.fill("Hola, Lucía");
   await page.getByRole("button", { name: "发送消息" }).click();
-  await expect(page.locator('[data-status="failed"]')).toBeVisible();
+  const thread = page.getByTestId("conversation-thread");
+  const partial = thread.locator('.conversation-message--character[data-complete="false"]');
+  const completed = thread.locator('.conversation-message--character[data-complete="true"]');
+  await expect(thread).toHaveAttribute("data-status", "failed");
   await expect(page.getByText("未产生任何学习评分")).toBeVisible();
+  await expect(partial.locator(".conversation-message__text")).toHaveText(["Parcial"]);
+  await expect(completed).toHaveCount(0);
 
   await page.getByRole("button", { name: "重新发送" }).click();
-  await expect(page.locator('[data-status="completed"]')).toBeVisible();
-  await expect(page.locator(".conversation-message--character")).toHaveCount(1);
-  await expect(page.locator('.conversation-message--character[data-complete="true"]')).toContainText("Qué alegría");
+  await expect(thread).toHaveAttribute("data-status", "completed");
+  expect(requests).toHaveLength(2);
+  const [first, retry] = requests;
+  expect(first).toMatchObject({ characterVersion, clientMessageId: expect.any(String) });
+  expect(retry).toMatchObject({
+    characterVersion,
+    clientMessageId: first!.clientMessageId,
+    supersedes: { generationId: first!.generationId, visibleBubbleCount: 1 },
+  });
+  expect(retry!.generationId).not.toBe(first!.generationId);
+  await expect(thread.locator(".conversation-message--user .conversation-message__text")).toHaveText(["Hola, Lucía"]);
+  await expect(partial.locator(".conversation-message__text")).toHaveText(["Parcial"]);
+  await expect(completed).toHaveCount(1);
+  await expect(completed.locator(".conversation-message__text")).toHaveText(["¡Hola! Qué alegría leerte."]);
 });
