@@ -10,6 +10,8 @@ GET /api/v1/me/characters/lucia/data 仅返回当前用户的关系阶段、规�
 
 LUCIA_CONVERSATION_PROVIDER 只覆盖 Lucía，未填时使用原有全局设置。普通回复和主动消息使用相同的服务端选择逻辑。DeepSeek 使用专用密钥和官方 Chat Completions 接口，默认 deepseek-flash、高推理。已明确指定官方 DeepSeek 地址的旧环境仍可使用兼容配置。缺少所选凭据时停止请求，不将凭据发往不同供应商。助手、翻译与朗读仍有独立路径。
 
+聊天需要多次访问数据库。`vercel.json` 将 `app/api/v1/conversations/**/route.ts`、Lucía 好友申请和本人关系数据接口放在与数据库相同的新加坡区域（`sin1`），其余函数继续使用项目默认区域。迁移数据库时应复核这些区域设置，分别测量点击发送到首个气泡和到完整回复的时间。见[发布验证](reviews/CONV-RELEASE-001.md)。
+
 当前页面与开发入口见[文档索引](README.md)。带日期或任务编号的条目保留对应切片的实现背景。
 
 `CHAT-READALOUD-001`（2026-10-21）：聊天消息右键/双击菜单里的「朗读」从仅角色消息扩展到学习者自己的消息，用户可回听自己发送的西语。两种角色共用同一 `createReadAloud` 统一鉴权朗读（ADR-0019 固定 MiniMax Serene Woman），沿用既有 `speakingMessageId`、停止与 generation 隔离；消息菜单本身只对已收到正文且未撤回的消息打开，撤回提示不会进入朗读。只有角色消息菜单包含翻译（取消翻译），学习者消息仍只有复制、朗读、引用回复、撤回、删除。不新增 API、provider、数据库迁移、学习评分或证据写入；学习者文本照旧会发送至 MiniMax，隐私边界与既有聊天朗读一致，普通用户消息文本类型不做语言门禁。设计/验证见[交接](reviews/CHAT-READALOUD-001.md)。
