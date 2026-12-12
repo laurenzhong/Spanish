@@ -63,6 +63,8 @@ test("fills the first screen of the library with aligned rows before hydration",
   await page.getByRole("button", { name: "重试", exact: true }).click();
   const library = page.getByTestId("media-library");
   await expect(library.locator(".media-card__link")).toHaveCount(24);
+  // A staggered entrance can shift even a reduced-motion frame by 8px.
+  await expect(library.locator(".media-card").first()).toHaveCSS("animation-name", "none");
   await compareLoadingLayout(library, renderToStaticMarkup(createElement(LearnLibrarySkeleton)), [
     ".media-library__topbar", ".media-library__toolbar", ".media-card__art", ".media-card__body",
     isMobile ? ".media-card:nth-child(7)" : ".media-card:nth-child(20)",

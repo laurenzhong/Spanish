@@ -14186,15 +14186,17 @@ body {
    are animated: `animation-fill-mode: both` keeps the keyframe's transform on
    every element it touches, and the 7,922-word shelf was keeping 7,923 filling
    animations alive — measured 17 fps scrolling with them, 56 fps without. */
-.media-grid:not(.media-grid--loading) > :nth-child(-n+4),
-.vocabulary-word-grid > :nth-child(-n+4),
-.vocabulary-study__grid > :nth-child(-n+4) {
-  animation: sueno-enter-up var(--motion-standard, 240ms) var(--motion-ease-out, ease-out) both;
-}
+@media (prefers-reduced-motion: no-preference) {
+  .media-grid:not(.media-grid--loading) > :nth-child(-n+4),
+  .vocabulary-word-grid > :nth-child(-n+4),
+  .vocabulary-study__grid > :nth-child(-n+4) {
+    animation: sueno-enter-up var(--motion-standard, 240ms) var(--motion-ease-out, ease-out) both;
+  }
 
-.media-grid > :nth-child(2), .vocabulary-word-grid > :nth-child(2), .vocabulary-study__grid > :nth-child(2) { animation-delay: 40ms; }
-.media-grid > :nth-child(3), .vocabulary-word-grid > :nth-child(3), .vocabulary-study__grid > :nth-child(3) { animation-delay: 80ms; }
-.media-grid > :nth-child(n+4), .vocabulary-word-grid > :nth-child(n+4), .vocabulary-study__grid > :nth-child(n+4) { animation-delay: 120ms; }
+  .media-grid > :nth-child(2), .vocabulary-word-grid > :nth-child(2), .vocabulary-study__grid > :nth-child(2) { animation-delay: 40ms; }
+  .media-grid > :nth-child(3), .vocabulary-word-grid > :nth-child(3), .vocabulary-study__grid > :nth-child(3) { animation-delay: 80ms; }
+  .media-grid > :nth-child(n+4), .vocabulary-word-grid > :nth-child(n+4), .vocabulary-study__grid > :nth-child(n+4) { animation-delay: 120ms; }
+}
 
 /* The reduced-motion blanket rule near the top of this file already collapses
    these animations; this keeps the final state visible instead of mid-frame. */
