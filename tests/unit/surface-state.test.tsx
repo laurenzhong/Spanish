@@ -24,4 +24,13 @@ describe("SurfaceState", () => {
 
     expect(container.querySelectorAll(".surface-state__dot")).toHaveLength(0);
   });
+
+  it("shows only one loading message, using the specific one when available", () => {
+    const { container, rerender } = render(<SurfaceState state="loading" />);
+    expect(container.textContent).toBe("正在准备内容");
+
+    rerender(<SurfaceState state="loading" description="正在读取学习活动。" />);
+    expect(container.textContent).toBe("正在读取学习活动。");
+    expect(screen.getByRole("heading", { name: "正在读取学习活动。" }).closest("section")).toHaveAttribute("aria-live", "polite");
+  });
 });

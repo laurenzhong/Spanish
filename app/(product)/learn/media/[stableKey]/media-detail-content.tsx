@@ -28,7 +28,6 @@ export function sourcePosition(value: string | string[] | undefined): number | u
 export function UnavailableDetail() {
   return (
     <section className="media-detail media-detail--empty" role="status">
-      <p className="eyebrow">内容不可用</p>
       <h1>暂时无法打开这个媒体</h1>
       <p>内容可能尚未发布、已经撤下，或播放地址已经失效。</p>
       <Link href="/learn">返回学习资料库</Link>

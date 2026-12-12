@@ -78,15 +78,15 @@ export function ProfileEditor() {
   return (
     <div className="profile-editor-page">
       <div className="profile-editor-page__back"><Link href="/me">← 返回我的进步</Link></div>
-      <header className="profile-editor-page__header"><span className="eyebrow">账户资料</span><h1>让别人认出你</h1><p>头像和显示名只用于账户身份。学习证据、关系记忆和私密对话仍然独立保存。</p></header>
+      <header className="profile-editor-page__header"><h1>编辑个人资料</h1><p>头像和显示名仅用于账号识别，与学习记录、关系记忆和私密对话分开保存。</p></header>
       {loading ? <div className="surface-state">正在读取账户资料…</div> : profile ? <>
         <section className="profile-editor-card">
           <div className="profile-editor-card__preview">{avatarPreview ? <span className="account-avatar account-avatar--lg" role="img" aria-label="当前账户头像" style={{ backgroundImage: `url(${avatarPreview})`, backgroundSize: "cover", backgroundPosition: "center" }} /> : <span className="account-avatar account-avatar--lg" aria-hidden="true" style={avatarKind === "preset" && presetColor(presetId) ? { backgroundColor: presetColor(presetId) } : undefined}>{initials}</span>}<div><strong>{name.trim() || "我的 Sueño"}</strong><small>{profile.targetLanguage === "es-ES" ? "西班牙语" : profile.targetLanguage}学习者 · {profile.publicUid}</small></div></div>
-          <label className="profile-editor-field"><span>显示名</span><input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} placeholder="输入你的显示名" /></label>
+          <label className="profile-editor-field"><span>显示名</span><input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} /></label>
         </section>
-        <section className="profile-editor-card"><div className="profile-editor-card__title"><h2>选择头像</h2><p>你可以随时切换，不会影响 UID。</p></div>
+        <section className="profile-editor-card"><h2 className="profile-editor-card__title">选择头像</h2>
           <div className="profile-editor-options"><button type="button" className={avatarKind === "initials" && !pendingAvatarFile ? "is-selected" : ""} onClick={() => { setAvatarKind("initials"); setPresetId(null); setPendingAvatarFile(null); setAvatarPreview(null); }}><span className="avatar-option avatar-option--initials">{initials}</span><span>首字母</span></button>{presets.map(([id, label, color]) => <button type="button" key={id} className={avatarKind === "preset" && presetId === id && !pendingAvatarFile ? "is-selected" : ""} onClick={() => { setAvatarKind("preset"); setPresetId(id); setPendingAvatarFile(null); setAvatarPreview(null); }}><span className="avatar-option" style={{ background: color }}>{label.slice(0, 1)}</span><span>{label}</span></button>)}<label className={`profile-editor-upload${pendingAvatarFile ? " is-selected" : ""}`}><input type="file" accept="image/*" onChange={(event) => { const file = event.target.files?.[0]; if (file) { setPendingAvatarFile(file); setAvatarKind("upload"); setPresetId(null); setAvatarPreview(URL.createObjectURL(file)); setNotice("照片已选择，点击“保存资料”后生效"); } event.currentTarget.value = ""; }} disabled={uploading || saving} /><span className="avatar-option avatar-option--upload">↑</span><span>{uploading ? "上传中…" : "上传照片"}</span></label></div>
-          <p className="profile-editor-hint">支持 JPG、PNG、WebP 等图片。选择后不会立即上传，点击“保存资料”才会更新账户头像；服务端会自动裁剪并转换为 WebP。</p>
+          <p className="profile-editor-hint">支持 JPG、PNG、WebP 等图片。点“保存资料”后才会上传并自动裁剪。</p>
         </section>
         <div className="profile-editor-actions"><Link href="/me" className="button button--quiet">取消</Link><button type="button" className="button button--primary" onClick={save} disabled={saving}>{saving ? "保存中…" : "保存资料"}</button></div>
         {notice ? <p className="profile-editor-notice" role="status">{notice}</p> : null}

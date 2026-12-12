@@ -101,7 +101,7 @@ function WordPanel({ word, sentence, onClose, onBeforeRead }: Props) {
   const collocations = details?.collocations.length ? details.collocations : reviewed?.collocations ?? [];
   return <aside aria-labelledby="lexical-drawer-title" className="lexical-drawer" role="dialog">
     <div className="lexical-drawer__handle" aria-hidden="true" />
-    <header><div><p className="eyebrow">当前词语</p><h2 id="lexical-drawer-title">词句上下文</h2></div>
+    <header><h2 id="lexical-drawer-title">词句上下文</h2>
       <button aria-label="关闭词句上下文" onClick={onClose} ref={closeRef} type="button">关闭</button></header>
     <div className="lexical-drawer__word"><strong lang="es">{word}</strong>
       <button type="button" title="合成音" onClick={toggleRead} aria-pressed={Boolean(readPhase)} aria-busy={readPhase === "preparing" || undefined}>{readPhase ? "停止朗读" : "朗读单词"}</button></div>

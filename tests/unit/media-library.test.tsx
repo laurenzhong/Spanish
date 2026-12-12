@@ -23,6 +23,8 @@ describe("media library", () => {
     expect(screen.getByRole("button", { name: "筛选" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "排序" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "媒体资料库正在准备中" })).toBeInTheDocument();
+    expect(screen.queryByText("内容准备中")).not.toBeInTheDocument();
+    expect(screen.queryByText(/示例卡片/)).not.toBeInTheDocument();
     expect(screen.queryByText(/开始第一次练习|继续学习|学习任务时间线/)).not.toBeInTheDocument();
   });
 

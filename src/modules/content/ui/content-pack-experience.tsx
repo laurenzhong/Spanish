@@ -172,7 +172,7 @@ export function ContentPackExperience({ pack }: ContentPackExperienceProps) {
         <div className="content-pack-progress__track" aria-hidden="true">
           <span style={{ width: `${Math.round((completedCount / pack.activities.length) * 100)}%` }} />
         </div>
-        {isContentPackComplete(progress, pack) ? <p>这一包完成了。你可以去练习，把表达说出来。</p> : null}
+        {isContentPackComplete(progress, pack) ? <p>内容包已完成</p> : null}
       </section>
 
       {speechFallback ? (
@@ -264,7 +264,7 @@ export function ContentPackExperience({ pack }: ContentPackExperienceProps) {
                 </div>
                 <p>{instruction}</p>
                 <Link className="primary-link" href="/learn/practice" onClick={() => complete(activity.id)}>进入口语复核</Link>
-                <small className="content-pack-step__note">这里会进入现有口语训练流程，内容包本身不会直接写入能力证据。</small>
+                <small className="content-pack-step__note">完成内容包本身不计入能力评分。</small>
               </article>
             );
           }

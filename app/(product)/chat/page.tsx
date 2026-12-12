@@ -17,7 +17,7 @@ export default function ChatPage() {
   return (
     <section className="conversation-empty" aria-labelledby="conversation-empty-title">
       <h2 id="conversation-empty-title">选择一个好友开始对话</h2>
-      <p>从左侧联系人里选一位，接着上次的话题说下去。你和每位角色的对话只属于你们两个人。</p>
+      <p>你和每位角色的对话只属于你们两个人。</p>
     </section>
   );
 }

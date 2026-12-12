@@ -116,7 +116,7 @@ export function VocabularyRecall({ containerRef, statuses, meaningsFor, onActive
       </div> : null}
     </div>
     {session && summary ? <>
-      <p className="vocabulary-recall__help">本次 {summary.total} 个已知词 · {session.mode === "word" ? "按词表词形填写。" : "写出一个正确含义即可；未匹配的说法请对照释义确认。"} Enter 检查后跳到下一空位；空答案或待确认时留在当前词。退出或刷新后清空本次练习。</p>
+      <p className="vocabulary-recall__help">本次 {summary.total} 词 · {session.mode === "word" ? "按词表词形填写。" : "写出一个含义即可，未匹配时请自行确认。"} 按 Enter 检查并跳到下一空，未答或待确认时停留。退出或刷新后清空本次练习。</p>
       {summary.checked ? <p className="vocabulary-recall__summary" role="status">
         独立匹配 {summary.correct} · 自行确认 {summary.selfConfirmed} · 需复习 {summary.review} · 待确认 {summary.pending} · 未作答 {summary.unanswered} · 使用提示 {summary.hinted}
       </p> : null}

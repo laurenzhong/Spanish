@@ -103,7 +103,6 @@
 .conversation-assistant__notice--error { color: var(--danger, #b34335); background: color-mix(in srgb, var(--danger, #b34335) 10%, var(--conversation-paper)); }
 
 .conversation-assistant__transcript { display: flex; flex-direction: column; gap: 10px; }
-.conversation-assistant__empty { margin: 0; color: var(--conversation-muted); font-size: 12.5px; line-height: 1.65; }
 
 .conversation-assistant__entry {
   padding: 11px 12px;

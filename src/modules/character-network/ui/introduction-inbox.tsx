@@ -139,7 +139,7 @@ export function IntroductionInbox({ alwaysVisible = false, onLuciaContactAccepte
       <div className="conversation-introductions__header">
         <p className="eyebrow eyebrow--accent">来自 Lucía 的介绍</p>
         <h2 id="conversation-introductions-title">认识一个新朋友</h2>
-        <p>只有在聊天中出现真实理由时才会出现介绍。你可以先同意建立关系，之后再单独授权资料。</p>
+        <p>你可以先同意介绍，之后再单独授权资料。</p>
       </div>
       {loading ? <p className="surface-state__message">正在读取介绍……</p> : null}
       {!loading && !loadError && offers.length === 0 && luciaContact?.status !== "pending" && !message ? <p className="surface-state__message">目前没有新的介绍请求。</p> : null}

@@ -131,18 +131,16 @@ export function Phrasebook({ userId, initialSearch = "" }: Readonly<{ userId: st
 
   return <section className="phrasebook" aria-label="实用短语手册">
     <header className="phrasebook-header">
-      <div><p className="phrasebook-eyebrow">PALABRAS QUE CONECTAN</p><div className="phrasebook-header__title"><h1>短语</h1><p>让想说的话，顺口说出来。</p></div><p>不只记住意思，也知道什么时候说、怎么接下去。</p></div>
-      <div className="phrasebook-header__stamp"><strong>{phrasebookEntries.length}</strong><span>实用表达<br />{phraseTopics.length} 个日常交际主题</span></div>
+      <h1>短语</h1>
     </header>
     <div className="phrasebook-workspace">
       <aside className="phrasebook-sidebar">
-        <p className="phrasebook-sidebar__label">你想表达什么？</p>
         <nav aria-label="短语交际主题">
           <button type="button" aria-pressed={topic === "all"} onClick={() => changeTopic("all")}><span>全部表达</span><span>{phrasebookEntries.length}</span></button>
           {phraseTopics.map((item, index) => <button type="button" aria-pressed={topic === item.id} onClick={() => changeTopic(item.id)} key={item.id}><span><small>{String(index + 1).padStart(2, "0")}</small>{item.title}</span><span>{phrasebookEntries.filter((entry) => entry.topic === item.id).length}</span></button>)}
           <button className="phrasebook-sidebar__saved" type="button" aria-pressed={topic === "saved"} onClick={() => changeTopic("saved")}><span><Icon name="bookmark" />我的收藏</span><span>{saved.length}</span></button>
         </nav>
-        <div className="phrasebook-sidebar__note"><span>从看懂，到会用</span><p>先读一段对话，再遮住西语。下次遇到类似场景，试着用一句。</p><p>以西班牙日常用语为主；地区和语气差异见用法提示。</p></div>
+        <p className="phrasebook-sidebar__note">以西班牙日常用语为主，地区和语气差异见用法提示。</p>
       </aside>
       <div className="phrasebook-main">
         <div className="phrasebook-toolbar">
@@ -151,17 +149,15 @@ export function Phrasebook({ userId, initialSearch = "" }: Readonly<{ userId: st
         </div>
         <div className="phrasebook-feedback" role="status" aria-live="polite">{message || speech.errorMessage}</div>
         {practice ? <section className="phrasebook-practice" aria-label="情境自测" onKeyDown={(event) => { if (event.key === "Escape") closePractice(); }}>
-          <div className="phrasebook-practice__top"><span>想一想，你会怎么说？</span><button type="button" onClick={closePractice}>退出自测<Icon name="close" /></button></div>
+          <div className="phrasebook-practice__top">{practice.index < practice.entries.length ? <span>{practice.index + 1} / {practice.entries.length}</span> : null}<button type="button" onClick={closePractice}>退出自测<Icon name="close" /></button></div>
           {practice.index < practice.entries.length ? <div key={practice.index}>
-            <p className="phrasebook-eyebrow">{String(practice.index + 1).padStart(2, "0")} / {String(practice.entries.length).padStart(2, "0")}</p>
             <h2 tabIndex={-1} ref={practiceTitle}>{practice.entries[practice.index].prompt}</h2>
-            <p className="phrasebook-practice__hint">在心里组织一句，或轻声说出来。无需录音，也不用照着标准句回答。</p>
             {practice.revealed ? <div className="phrasebook-practice__answer"><div className="phrasebook-practice__answer-label"><span>一种自然的说法</span>{practiceSpeechButton(practice.entries[practice.index], "reference")}</div><p lang="es">{practice.entries[practice.index].replacement.es}</p><p>{practice.entries[practice.index].replacement.zh}</p><details onToggle={(event) => { if (!event.currentTarget.open && speech.speakingId === `practice-core:${practice.entries[practice.index].id}`) speech.stop(); }}><summary>回看本条核心表达与用法</summary><div className="phrasebook-practice__spoken"><p lang="es">{practice.entries[practice.index].expression}</p>{practiceSpeechButton(practice.entries[practice.index], "core")}</div><p>{practice.entries[practice.index].note}</p></details></div> : <button className="phrasebook-primary" type="button" onClick={() => setPractice({ ...practice, revealed: true })}>查看参考表达<Icon name="eye" /></button>}
             {practice.revealed ? <div className="phrasebook-practice__actions"><button type="button" onClick={() => nextPractice(true)}>还想再练</button><button className="phrasebook-primary" type="button" onClick={() => nextPractice(false)}>想到说法了<Icon name="arrow" /></button></div> : null}
-          </div> : <div className="phrasebook-practice__complete"><p className="phrasebook-eyebrow">HASTA LA PRÓXIMA</p><h2 ref={practiceTitle} tabIndex={-1}>给表达一个真实的使用机会</h2><p>这一轮回想了 {practice.entries.length} 个情境。{practice.revisit.length ? `你想再练其中 ${practice.revisit.length} 条。` : "下次聊天时，试着用上其中一句。"}</p>{practice.revisit.length ? <button className="phrasebook-primary" type="button" onClick={() => setPractice({ entries: practice.entries.filter((entry) => practice.revisit.includes(entry.id)), index: 0, revealed: false, revisit: [] })}>再练刚才的表达<Icon name="arrow" /></button> : null}<button type="button" onClick={closePractice}>返回表达库</button></div>}
-          <p className="phrasebook-practice__disclaimer">这是自我回想，不计入能力评分；自然的其他说法同样可以。</p>
+          </div> : <div className="phrasebook-practice__complete"><h2 ref={practiceTitle} tabIndex={-1}>自测完成</h2><p>共 {practice.entries.length} 条{practice.revisit.length ? ` · 再练 ${practice.revisit.length} 条` : ""}</p>{practice.revisit.length ? <button className="phrasebook-primary" type="button" onClick={() => setPractice({ entries: practice.entries.filter((entry) => practice.revisit.includes(entry.id)), index: 0, revealed: false, revisit: [] })}>再练刚才的表达<Icon name="arrow" /></button> : null}<button type="button" onClick={closePractice}>返回表达库</button></div>}
+          <p className="phrasebook-practice__disclaimer">无需录音，其他自然说法也可以。自测不计入能力评分。</p>
         </section> : <>
-          <div className="phrasebook-results"><p><strong>{topic === "saved" ? "我的收藏" : activeTopic?.title ?? "全部表达"}</strong><span>{visible.length} 条{activeTopic ? ` · ${activeTopic.description}` : " · 为真实交流准备"}</span></p><button type="button" aria-pressed={hideSpanish} onClick={() => { speech.stop(); setHideSpanish(!hideSpanish); setRevealed([]); }}><Icon name="eye" />{hideSpanish ? "显示西语" : "遮住西语"}</button></div>
+          <div className="phrasebook-results"><p><strong>{topic === "saved" ? "我的收藏" : activeTopic?.title ?? "全部表达"}</strong><span>{visible.length} 条</span></p><button type="button" aria-pressed={hideSpanish} onClick={() => { speech.stop(); setHideSpanish(!hideSpanish); setRevealed([]); }}><Icon name="eye" />{hideSpanish ? "显示西语" : "遮住西语"}</button></div>
           {!visible.length ? <div className="phrasebook-empty"><Icon name={topic === "saved" && !search ? "bookmark" : "search"} /><h2>{topic === "saved" && !search ? "把想用的表达留在这里" : "换个说法试试"}</h2><p>{topic === "saved" && !search ? "点一下表达旁的书签，就能收进自己的口语备忘录。" : "试试“没听懂”“约时间”，或直接搜索西语。也可以清除当前筛选。"}</p><button className="phrasebook-primary" type="button" onClick={reset}>查看全部表达<Icon name="arrow" /></button></div> : phraseTopics.map((group, groupIndex) => {
             const entries = visible.filter((entry) => entry.topic === group.id);
             if (!entries.length) return null;
@@ -182,7 +178,7 @@ export function Phrasebook({ userId, initialSearch = "" }: Readonly<{ userId: st
             </section>;
           })}
         </>}
-        <footer className="phrasebook-footer"><span>少记一点，用好一点。</span><p>收藏仅保存在当前浏览器，按账号区分，不会同步到其他设备。浏览、朗读与自测不改变能力评分。</p></footer>
+        <footer className="phrasebook-footer">收藏按账号保存在当前浏览器，不跨设备同步。</footer>
       </div>
     </div>
   </section>;

@@ -204,7 +204,7 @@ export function EmailOtpForm({
   if (!auth) {
     return (
       <Alert variant="warning" className="auth-message">
-        当前环境尚未配置 Supabase Auth。请先填写本地环境变量。
+        登录服务尚未启用，请联系管理员。
       </Alert>
     );
   }

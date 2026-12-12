@@ -8,11 +8,10 @@ type SurfaceStateProps = Readonly<{
 
 const stateContent: Record<
   SurfaceStateName,
-  { title: string; description: string; marker: string }
+  { title: string; description?: string; marker: string }
 > = {
   loading: {
     title: "正在准备内容",
-    description: "稍等一下，你的学习位置马上就好。",
     marker: "…",
   },
   empty: {
@@ -34,6 +33,8 @@ const stateContent: Record<
 
 export function SurfaceState({ action, description, state }: SurfaceStateProps) {
   const content = stateContent[state];
+  const title = state === "loading" && description ? description : content.title;
+  const detail = state === "loading" ? undefined : description ?? content.description;
 
   return (
     <section
@@ -49,8 +50,8 @@ export function SurfaceState({ action, description, state }: SurfaceStateProps) 
           </span>
         ) : content.marker}
       </span>
-      <h2>{content.title}</h2>
-      <p>{description ?? content.description}</p>
+      <h2>{title}</h2>
+      {detail ? <p>{detail}</p> : null}
       {action ? (
         <button className="secondary-action" onClick={action} type="button">
           重新载入

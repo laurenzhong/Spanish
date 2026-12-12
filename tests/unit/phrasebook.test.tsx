@@ -42,6 +42,7 @@ describe("reviewed practical phrasebook", () => {
   it("opens on usable expressions with full original dialogue and no fragment/source controls", () => {
     render(<Phrasebook userId="owner" />);
     expect(screen.getByRole("heading", { name: "短语" })).toBeVisible();
+    expect(screen.queryByText("让想说的话，顺口说出来。")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "¿Qué tal te va?" })).toBeVisible();
     expect(screen.getByText("Bastante bien. He empezado un trabajo nuevo.")).toBeVisible();
     expect(screen.queryByText("打开来源")).not.toBeInTheDocument();
@@ -64,14 +65,16 @@ describe("reviewed practical phrasebook", () => {
   it("keeps saved entries per account and persists after remounting without API writes", async () => {
     const user = userEvent.setup(); const fetchSpy = vi.spyOn(globalThis, "fetch");
     const first = render(<Phrasebook userId="owner" />);
+    const savedTab = () => within(screen.getByRole("navigation", { name: "短语交际主题" })).getByRole("button", { name: /我的收藏/u });
+    expect(screen.getByText(/收藏按账号保存在当前浏览器/u)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "收藏 ¿Qué tal te va?" }));
-    await user.click(screen.getByRole("button", { name: /我的收藏/u }));
+    await user.click(savedTab());
     expect(screen.getAllByRole("article")).toHaveLength(1);
     first.unmount(); render(<Phrasebook userId="another" />);
-    await user.click(screen.getByRole("button", { name: /我的收藏/u }));
+    await user.click(savedTab());
     expect(screen.getByText("把想用的表达留在这里")).toBeVisible();
     cleanup(); render(<Phrasebook userId="owner" />);
-    await user.click(screen.getByRole("button", { name: /我的收藏/u }));
+    await user.click(savedTab());
     expect(screen.getAllByRole("article")).toHaveLength(1);
     expect(fetchSpy).not.toHaveBeenCalled(); fetchSpy.mockRestore();
   });
@@ -94,7 +97,8 @@ describe("reviewed practical phrasebook", () => {
     await user.click(within(practice).getByRole("button", { name: "查看参考表达" }));
     expect(within(practice).getByText(phrasebookEntries[0].replacement.es, { exact: true })).toBeVisible();
     await user.click(within(practice).getByRole("button", { name: "还想再练" }));
-    expect(screen.getByRole("heading", { name: "给表达一个真实的使用机会" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "自测完成" })).toBeVisible();
+    expect(within(practice).getByText(/再练 1 条/u)).toBeVisible();
     expect(screen.getByText(/不计入能力评分/u)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "返回表达库" }));
     expect(screen.getByRole("searchbox")).toHaveValue("最近过得怎么样");

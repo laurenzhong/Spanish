@@ -635,7 +635,7 @@ export function FakeTrainingLoop({
             }
           : {
               label: "等待本轮完成",
-              detail: "完成完整表达后，才会显示已确认的沟通结果。",
+              detail: "表达结束后再给出反馈。",
             };
 
   return (
@@ -837,7 +837,6 @@ export function FakeTrainingLoop({
                 />
               ))}
             </div>
-            <p>完整说完，再结束这一轮。</p>
             <div className="training-loop__recording-actions">
               <button
                 className="training-loop__primary"
@@ -875,7 +874,6 @@ export function FakeTrainingLoop({
 
         {state.status === "showing-feedback" && state.evaluation ? (
           <div className="training-loop__feedback" role="status">
-            <p className="eyebrow eyebrow--accent">这轮反馈</p>
             <div className="training-loop__feedback-result">
               <span className="training-loop__feedback-mark" aria-hidden="true">
                 {state.evaluation.contextualSuccess ? "✓" : "!"}
@@ -931,7 +929,6 @@ export function FakeTrainingLoop({
             <div className="training-loop__feedback-result">
               <span className="training-loop__feedback-mark" aria-hidden="true">✓</span>
               <div>
-                <span className="training-loop__feedback-label">本句完成</span>
                 <h3>这句练习完成了</h3>
               </div>
             </div>
@@ -947,11 +944,10 @@ export function FakeTrainingLoop({
             <div className="training-loop__feedback-result">
               <span className="training-loop__feedback-mark" aria-hidden="true">!</span>
               <div>
-                <span className="training-loop__feedback-label">需要再试一次</span>
                 <h3>这次技术步骤没有完成</h3>
               </div>
             </div>
-            <p>没有产生负面能力记录，你可以回到当前句重新尝试。</p>
+            <p>没有产生负面能力记录。</p>
             <button className="training-loop__primary" onClick={() => dispatch({ type: "retry" })} type="button">
               再试一次
             </button>
@@ -988,12 +984,10 @@ export function FakeTrainingLoop({
               <div className="training-loop__detail-section">
                 <span className="training-loop__detail-label">输出方式</span>
                 <strong>{state.outputMode === "typing" ? "文字回答" : "口语回答"}</strong>
-                <p>{state.outputMode === "typing" ? "安静环境下完成，不计入口语证据。" : "完整说完后再结束，保留真实口头反应。"}</p>
               </div>
               <div className="training-loop__detail-section">
                 <span className="training-loop__detail-label">提示级别</span>
                 <strong>{state.hintLevel === 0 ? "未打开" : `提示 ${state.hintLevel} / 3`}</strong>
-                <p>{state.hintLevel === 0 ? "需要时再打开，不会打断当前表达。" : "提示已记录在本轮进度中。"}</p>
               </div>
               <div className="training-loop__detail-section" data-testid="training-evidence-summary">
                 <span className="training-loop__detail-label">证据说明</span>

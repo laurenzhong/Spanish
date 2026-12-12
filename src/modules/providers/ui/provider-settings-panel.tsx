@@ -71,7 +71,7 @@ export function ProviderSettingsPanel({ onError, retryToken = 0, showError = tru
       setStatus(await loadProviderStatus());
       setAnnouncement(`${capabilityLabels[capability]}设置已保存。`);
     } catch {
-      setError("Provider 设置未能保存。请检查网络或选择其他可用项后重试。");
+      setError("设置未保存。请检查网络或改选其他服务。");
     } finally {
       setSaving(null);
     }
@@ -85,19 +85,16 @@ export function ProviderSettingsPanel({ onError, retryToken = 0, showError = tru
       role="region"
     >
       <div className="provider-settings__heading">
-        <div>
-          <span className="eyebrow">模型与语音服务</span>
-          <h2 id="provider-settings-title">Provider 设置</h2>
-        </div>
+        <h2 id="provider-settings-title">模型与语音服务</h2>
         <span className="provider-settings__privacy">密钥仅保存在服务端</span>
       </div>
-      <p className="provider-settings__intro">按能力选择服务。选择“自动”时，会优先使用运行正常的 Provider，并在安全条件下最多切换一次。</p>
+      <p className="provider-settings__intro">自动选择会优先使用运行正常的服务。</p>
 
-      {loading && !status ? <p className="provider-settings__loading" role="status">正在读取 Provider 状态…</p> : null}
+      {loading && !status ? <p className="provider-settings__loading" role="status">正在读取服务状态…</p> : null}
       {error && showError ? (
         <div className="provider-settings__error" role="alert">
           <span>{error}</span>
-          {!status ? <button className="button button--quiet" type="button" onClick={() => void retry()}>重新加载 Provider 状态</button> : null}
+          {!status ? <button className="button button--quiet" type="button" onClick={() => void retry()}>重新加载服务状态</button> : null}
         </div>
       ) : null}
       <p className="sr-only" aria-live="polite">{announcement}</p>
@@ -129,7 +126,7 @@ function ProviderCapabilityCard({ item, saving, onChange }: Readonly<{
       <div className="provider-settings__card-heading">
         <div>
           <h3>{capabilityLabels[item.capability]}</h3>
-          <p>{effective ? `当前使用 ${effective.label}` : "当前没有可用 Provider"}</p>
+          <p>{effective ? `当前使用 ${effective.label}` : "暂无可用服务"}</p>
         </div>
         <span className={`provider-status provider-status--${effective?.status ?? "unavailable"}`}>
           {statusLabels[effective?.status ?? "unavailable"]}
@@ -137,14 +134,13 @@ function ProviderCapabilityCard({ item, saving, onChange }: Readonly<{
       </div>
 
       {!item.selectedProviderAvailable ? (
-        <p className="provider-settings__recovery" role="status">原选择目前不可用，已临时改用可用 Provider。请选择其他服务或恢复自动选择。</p>
+        <p className="provider-settings__recovery" role="status">原服务不可用，已临时切换。请改选其他服务或恢复自动选择。</p>
       ) : null}
 
       <label className="provider-settings__select-label" htmlFor={`provider-${item.capability}`}>
-        {capabilityLabels[item.capability]} Provider
+        {capabilityLabels[item.capability]}服务
       </label>
       <select
-        aria-label={`${capabilityLabels[item.capability]} Provider`}
         disabled={saving}
         id={`provider-${item.capability}`}
         onChange={(event) => void onChange(event.target.value)}
@@ -180,5 +176,5 @@ function formatTime(value: string): string {
 }
 
 function messageForError() {
-  return "暂时无法读取 Provider 状态。你的现有学习记录不会受到影响。";
+  return "暂时无法读取服务状态。";
 }

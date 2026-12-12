@@ -315,7 +315,7 @@ export function ScenarioPracticeWorkbench({ scenario, retryText = null, repetiti
     window.requestAnimationFrame(() => recordButtonRef.current?.focus());
   }
 
-  if (!hydrated) return <main className="scenario-workbench"><p role="status">正在恢复练习断点…</p></main>;
+  if (!hydrated) return <main className="scenario-workbench"><p role="status">正在恢复练习…</p></main>;
 
   return (
     <main className="scenario-workbench" ref={workbenchRef} data-practice-panel={activePanel ?? undefined}>
@@ -351,8 +351,8 @@ export function ScenarioPracticeWorkbench({ scenario, retryText = null, repetiti
           <div ref={endRef} />
         </section>
         {notice ? <p className="scenario-notice" role="status" aria-live="polite"><InfoIcon /><span>{notice}</span></p> : null}
-        {!activePanel && retryText ? <aside className="scenario-hint"><strong>重新说这一句</strong><p><span lang="es">{retryText}</span> — 保留原意，换一种更自然的表达；这会创建新尝试，不覆盖原记录。</p></aside> : null}
-        {!activePanel && repetitionGoal ? <aside className="scenario-hint"><strong>变式复现目标</strong><p>{repetitionGoal}。请根据当前人物和条件自然完成，不必照读原句。</p></aside> : null}
+        {!activePanel && retryText ? <aside className="scenario-hint"><strong>换一种说法，原记录会保留</strong><p lang="es">{retryText}</p></aside> : null}
+        {!activePanel && repetitionGoal ? <aside className="scenario-hint"><strong>复现目标</strong><p>{repetitionGoal}</p></aside> : null}
         {activePanel === "hint" ? (
           <aside className="scenario-hint scenario-hint--progressive">
             <div aria-live="polite">
@@ -368,7 +368,7 @@ export function ScenarioPracticeWorkbench({ scenario, retryText = null, repetiti
           <section className="scenario-transcript-confirm" aria-labelledby="scenario-transcript-confirm-title">
             <div className="scenario-transcript-confirm__heading">
               <h2 id="scenario-transcript-confirm-title">确认或编辑转写</h2>
-              <p>确认后才会发送。低置信度转写不会产生负面评价。</p>
+              <p>语音识别不确定时，不会扣分。</p>
             </div>
             <label className="sr-only" htmlFor="scenario-transcript-text">转写内容</label>
             <textarea id="scenario-transcript-text" ref={transcriptTextRef} lang="es" rows={2} spellCheck={false} value={transcriptDraft.text} onChange={(event) => setTranscriptDraft({ ...transcriptDraft, text: event.target.value })} />

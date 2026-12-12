@@ -223,24 +223,19 @@ export function SavedItemsLibrary({ items, total, page, pageSize, search, itemTy
   ], [itemType, pageSize, search]);
 
   const emptyCopy = itemType === "article"
-    ? ["还没有已保存的文章", "在文章列表点击收藏，或生成一篇私人故事，它们会出现在这里。"]
+    ? ["还没有已保存的文章", "在文章列表点击收藏，或生成一篇私人故事。"]
     : itemType === "phrase"
-      ? ["还没有保存词语 / 短语", "在文章正文中点击词语，再选择“保存词语”，它们会出现在这里。"]
+      ? ["还没有保存词语 / 短语", "点选正文中的词语，再选择“保存词语”。"]
       : itemType === "highlight"
-        ? ["还没有高亮", "在文章正文中选择句子并标记“高亮”，它们会出现在这里。"]
-        : ["还没有已保存内容", "收藏文章、在正文中保存词语或高亮，或生成一篇私人故事，它们都会出现在这里。"];
+        ? ["还没有高亮", "选中正文中的句子，再点击“高亮”。"]
+        : ["还没有已保存内容", "试试收藏文章、保存词句、标记高亮或生成私人故事。"];
   // A page past the end (items removed elsewhere, or the merged 全部 window)
   // must not claim the shelf is empty.
   const beyondLastPage = !rows.length && totalCount > 0;
 
   return <section className="saved-items-library" aria-label="已保存">
     <header className="saved-items-library__header">
-      <div>
-        <p className="saved-items-library__eyebrow">个人阅读书架</p>
-        <h1>已保存</h1>
-        <p className="page-lede">收藏的文章、私人 AI 故事，以及阅读中保存的词语、短语和高亮，都集中在这里。</p>
-      </div>
-      <p className="saved-items-library__boundary">这里是阅读整理，不会改变掌握度、可信度或口语能力。</p>
+      <h1>已保存</h1>
     </header>
 
     <SlideableNavigation

@@ -35,8 +35,7 @@ export default async function CorpusPage({ searchParams }: CorpusPageProps) {
   const parsed = corpusExamplesQuerySchema.safeParse({ ...initialState, documentKind: initialState.documentKind || undefined, contentKind: contentKindFilter || undefined, sourceKind: initialState.sourceKind || undefined, stableKey: initialState.stableKey || undefined, page });
   return <main className="corpus-lab">
       <header className="corpus-lab-header">
-        <div><p className="corpus-lab-header__eyebrow">PALABRAS EN CONTEXTO</p><h1>语料</h1><p className="corpus-lab-header__description">在真实内容里，查清一个词怎么用。</p></div>
-        <span className="corpus-lab-header__index" lang="es">Leer. Escuchar. Comparar.</span>
+        <h1>语料</h1>
       </header>
       <CorpusWorkbench initialState={parsed.success ? parsed.data : corpusExamplesQuerySchema.parse({})} />
       {assessmentKey ? <LexicalAssessment assessmentKey={assessmentKey} /> : null}

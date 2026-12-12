@@ -96,7 +96,8 @@ describe("conversation assistant panel", () => {
     // composer label; the placeholder and icon carry the affordance instead.
     expect(screen.queryByText("问怎么回复、检查语法，或分析句子成分。")).not.toBeInTheDocument();
     expect(screen.queryByText("补充说明或提问")).not.toBeInTheDocument();
-    expect(screen.getByText(/不知道怎么回复、想检查一句西语/)).toBeInTheDocument();
+    expect(screen.queryByText(/不知道怎么回复、想检查一句西语/)).not.toBeInTheDocument();
+    expect(screen.getByText(/检查聊天草稿的语法/)).toBeInTheDocument();
     expect(requests).toHaveLength(0);
   });
 
@@ -175,7 +176,7 @@ describe("conversation assistant panel", () => {
     const user = userEvent.setup();
     renderPanel();
 
-    expect(screen.getByText(/分析句子成分时不填写内容，会分析对方最后一句/)).toBeInTheDocument();
+    expect(screen.getByText(/提问框留空时，可分析对方最后一句/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "分析句子成分" }));
 
     await waitFor(() => expect(requests).toHaveLength(1));
@@ -510,7 +511,8 @@ describe("conversation assistant panel", () => {
     // changes, which is what drops the transient transcript.
     rerender(<ConversationAssistant {...props} characterKey="mateo" characterName="Mateo Ruiz" key="mateo:1" open />);
     expect(screen.queryByText(suggestions[0].spanish)).not.toBeInTheDocument();
-    expect(screen.getByText(/不知道怎么回复、想检查一句西语/)).toBeInTheDocument();
+    const mateo = screen.getByRole("dialog", { name: "Mateo Ruiz 的 AI 助手" });
+    expect(mateo.querySelector(".conversation-assistant__transcript")).toBeEmptyDOMElement();
   });
 
   it("reports a local timeout after the 45 second deadline", async () => {
