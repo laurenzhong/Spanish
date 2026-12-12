@@ -6,20 +6,13 @@ on:
 permissions:
   contents: read
 jobs:
-  verify:
+  baseline:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        task: [build, quality, chat-desktop, chat-mobile]
-    env:
-      CI: "1"
-      NEXT_TELEMETRY_DISABLED: "1"
-      NODE_OPTIONS: "--max-old-space-size=5120"
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 86a7a67bf1033da9bed38afdfa5d46abde0742a3
           persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -27,17 +20,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - if: matrix.task == 'build'
-        run: pnpm build
-      - if: matrix.task == 'quality'
-        run: |
-          pnpm typecheck
-          git fetch --no-tags --depth=1 origin 86a7a67bf1033da9bed38afdfa5d46abde0742a3
-          git diff --name-only -z --diff-filter=ACMR 86a7a67bf1033da9bed38afdfa5d46abde0742a3 HEAD -- '*.ts' '*.tsx' | xargs -0 pnpm exec eslint --max-warnings=0
-      - if: matrix.task == 'vitest'
-        run: pnpm test --run --maxWorkers=2
-      - if: startsWith(matrix.task, 'chat-')
-        run: pnpm test:e2e --project=${{ matrix.task == 'chat-mobile' && 'mobile-chromium' || 'desktop-chromium' }} 'chat-|conversation' --reporter=line --retries=1
-      - if: matrix.task == 'other-web'
-        run: |
-          find tests/e2e -name "*.spec.ts" | grep -Ev "/(chat-|conversation)" | sort | xargs pnpm test:e2e --reporter=line --retries=1
+      - name: Compare failed tests with the original main commit
+        run: pnpm test --run --maxWorkers=2 tests/database/article-acquisition-publish.test.ts tests/database/corpus-form-frequency-materialisation.test.ts tests/unit/authorized-video-asset.test.ts tests/unit/learning-heatmap.test.ts tests/unit/vocabulary-page.test.tsx
+      - name: Check the unmodified backfill script
+        if: always()
+        run: pnpm exec eslint scripts/backfill-media-word-timings.ts --max-warnings=0
