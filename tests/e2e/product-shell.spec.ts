@@ -55,8 +55,32 @@ test("preserves the requested page through the login handoff", async ({ page }) 
   ).toBeVisible();
 });
 
+async function mockActiveLucia(page: Page) {
+  await page.route("**/api/v1/conversations", (route) => route.fulfill({ json: { data: {
+    conversations: [{
+      conversationId: "conversation-lucia", characterKey: "lucia", characterName: "Lucía Martín",
+      avatarClass: "avatar--lucia", roleLabel: "主要好友", lastMessageAt: null, lastMessage: null, isPinned: true,
+    }],
+  } } }));
+  await page.route("**/api/v1/conversations/lucia", (route) => route.fulfill({ json: { data: {
+    characterKey: "lucia", contactStatus: "active", canSend: true, readOnly: false, messages: [],
+  } } }));
+  await page.route("**/api/v1/character-network/lucia-contact", (route) => route.fulfill({ json: { data: {
+    characterKey: "lucia", status: "active", relationshipStage: "familiar", conversationId: "conversation-lucia",
+  } } }));
+}
+
+async function openIntroductions(page: Page) {
+  await page.goto("/chat");
+  await page.getByRole("button", { name: /待处理/ }).click();
+  const dialog = page.getByRole("dialog", { name: "好友申请与介绍" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 test("navigates between all four product areas", async ({ page }) => {
   await authenticate(page);
+  await mockActiveLucia(page);
   await page.goto("/learn");
 
   const navigation = page.getByRole("navigation", { name: "主要导航" });
@@ -67,7 +91,7 @@ test("navigates between all four product areas", async ({ page }) => {
 
   for (const destination of [
     { name: "探索", path: "/explore", heading: "校园办事：注册与材料" },
-    { name: "对话", path: "/chat", heading: "Lucía Martín" },
+    { name: "对话", path: "/chat", heading: "对话" },
     { name: "我的", path: "/me", heading: "我的进步" },
     { name: "学习", path: "/learn", testId: "media-library" },
   ]) {
@@ -75,6 +99,9 @@ test("navigates between all four product areas", async ({ page }) => {
     await expect(page).toHaveURL(new RegExp(`${destination.path}$`));
     if ("testId" in destination) {
       await expect(page.getByTestId(destination.testId!)).toBeVisible();
+    } else if (destination.path === "/chat") {
+      await expect(page.locator(".conversation-contact-rail").getByRole("heading", { name: destination.heading, exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: /Lucía Martín.*主要好友/ })).toHaveAttribute("href", "/chat/lucia");
     } else {
       await expect(page.getByRole("heading", { name: destination.heading! })).toBeVisible();
     }
@@ -151,8 +178,14 @@ test("keeps discovery and conversation entry points visible", async ({
   await learnLink.click();
   await expect(page).toHaveURL(/\/learn$/);
 
+  await mockActiveLucia(page);
   await page.goto("/chat");
+  await expect(page.getByTestId("conversation-thread")).toHaveCount(0);
+  await page.getByRole("link", { name: /Lucía Martín.*主要好友/ }).click();
+  await expect(page).toHaveURL(/\/chat\/lucia$/);
+  await expect(page.getByRole("heading", { name: "Lucía Martín" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "写下你想对 Lucía 说的话" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "写下你想对 Lucía 说的话" })).toBeEnabled();
 });
 
 test("keeps themes and content packs out of the default scenario surface", async ({ page }) => {
@@ -168,6 +201,9 @@ test("keeps themes and content packs out of the default scenario surface", async
 test("adds Lucía as a pinned contact only after explicit approval", async ({ page }) => {
   await authenticate(page);
   let accepted = false;
+  await page.route("**/api/v1/conversations/lucia", (route) => route.fulfill({ json: { data: {
+    characterKey: "lucia", contactStatus: accepted ? "active" : "pending", canSend: accepted, readOnly: !accepted, messages: [],
+  } } }));
   await page.route("**/api/v1/conversations", async (route) => {
     await route.fulfill({
       status: 200,
@@ -223,14 +259,24 @@ test("adds Lucía as a pinned contact only after explicit approval", async ({ pa
   await expect(page.getByTestId("lucia-contact-request")).toBeVisible();
   await page.getByRole("button", { name: "通过申请" }).click();
   const luciaContact = page.getByRole("link", { name: /Lucía Martín.*主要好友/ });
-  await expect(luciaContact).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("dialog", { name: "好友申请与介绍" }).getByRole("status")).toContainText("已通过 Lucía 的好友申请");
+  expect(accepted).toBe(true);
   await page.getByRole("button", { name: "关闭好友申请与介绍" }).click();
+  await expect(luciaContact).toHaveAttribute("href", "/chat/lucia");
+  await expect(luciaContact).not.toHaveAttribute("aria-current", "page");
   await luciaContact.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "取消置顶" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await luciaContact.click();
+  await expect(page).toHaveURL(/\/chat\/lucia$/);
+  // The rail stays mounted but is hidden when the phone shows the thread.
+  await expect(page.locator('.conversation-contact-rail a[href="/chat/lucia"]')).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("textbox", { name: "写下你想对 Lucía 说的话" })).toBeEnabled();
 });
 
 test("shows a contextual friend introduction and requires explicit consent", async ({ page }) => {
   await authenticate(page);
+  await mockActiveLucia(page);
   await page.route("**/api/v1/character-network/introductions", async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({
@@ -248,8 +294,7 @@ test("shows a contextual friend introduction and requires explicit consent", asy
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { status: "accepted", targetCharacterKey: "mateo", relationshipStage: "new_contact", conversationId: "conversation-test", sharedMemoryIds: [] } }) });
   });
 
-  await page.goto("/chat");
-  await page.getByRole("button", { name: "查看好友申请和介绍" }).click();
+  await openIntroductions(page);
   await expect(page.getByRole("heading", { name: "认识一个新朋友" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mateo Ruiz" })).toBeVisible();
   await page.getByRole("button", { name: "同意介绍" }).click();
@@ -258,11 +303,13 @@ test("shows a contextual friend introduction and requires explicit consent", asy
 
 test("recovers the friend introduction inbox after a failed request", async ({ page }) => {
   await authenticate(page);
+  await mockActiveLucia(page);
   let attempts = 0;
   let allowSuccess = false;
   await page.route("**/api/v1/character-network/introductions", async (route) => {
     attempts += 1;
-    if (!allowSuccess) {
+    // The first read populates the rail count. Fail the actual inbox read.
+    if (attempts > 1 && !allowSuccess) {
       await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "TEMPORARY_FAILURE" } }) });
       return;
     }
@@ -273,17 +320,17 @@ test("recovers the friend introduction inbox after a failed request", async ({ p
     });
   });
 
-  await page.goto("/chat");
-  await page.getByRole("button", { name: "查看好友申请和介绍" }).click();
+  const dialog = await openIntroductions(page);
   await expect(page.locator(".conversation-introductions [role=alert]")).toContainText("暂时无法读取好友介绍");
   allowSuccess = true;
-  await page.getByRole("dialog", { name: "介绍请求" }).getByRole("button", { name: "重试" }).click();
+  await dialog.getByRole("button", { name: "重试" }).click();
   await expect(page.getByRole("heading", { name: "Mateo Ruiz" })).toBeVisible();
-  expect(attempts).toBeGreaterThanOrEqual(2);
+  expect(attempts).toBeGreaterThanOrEqual(3);
 });
 
 test("shares only the memory explicitly selected in an introduction", async ({ page }) => {
   await authenticate(page);
+  await mockActiveLucia(page);
   await page.route("**/api/v1/character-network/introductions", async (route) => {
     await route.fulfill({
       status: 200,
@@ -296,8 +343,7 @@ test("shares only the memory explicitly selected in an introduction", async ({ p
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { status: "accepted", targetCharacterKey: "mateo", relationshipStage: "new_contact", conversationId: "conversation-test", sharedMemoryIds: ["memory-test"] } }) });
   });
 
-  await page.goto("/chat");
-  await page.getByRole("button", { name: "查看好友申请和介绍" }).click();
+  await openIntroductions(page);
   const memory = page.getByRole("checkbox", { name: /喜欢摄影/ });
   await expect(memory).not.toBeChecked();
   await memory.check();
@@ -329,6 +375,7 @@ test("lets the user revoke a target-specific memory permission", async ({ page }
 
 test("lets the user delete an owned relationship memory", async ({ page }) => {
   await authenticate(page);
+  let deletionCount = 0;
   await page.route("**/api/v1/profile/memories**", async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({
@@ -339,18 +386,23 @@ test("lets the user delete an owned relationship memory", async ({ page }) => {
       return;
     }
     expect(route.request().method()).toBe("DELETE");
+    deletionCount += 1;
     expect(route.request().url()).toContain("memoryId=00000000-0000-4000-8000-000000000071");
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { deleted: true } }) });
   });
-  page.on("dialog", (dialog) => void dialog.accept());
-
   await page.goto("/me#profile-relationships");
   await expect(page.getByRole("heading", { name: "我的关系记忆" })).toBeVisible();
   await expect(page.getByText("喜欢摄影")).toBeVisible();
   const deleteButton = page.getByRole("button", { name: "删除记忆" });
   await deleteButton.scrollIntoViewIfNeeded();
-  await deleteButton.click({ force: true });
+  await deleteButton.click();
+  const dialog = page.getByRole("alertdialog", { name: "删除这条关系记忆？" });
+  await expect(dialog).toBeVisible();
+  expect(deletionCount).toBe(0);
+  await dialog.getByRole("button", { name: "确认删除记忆" }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("memory-data-controls").getByRole("status")).toContainText("已删除");
+  expect(deletionCount).toBe(1);
   await expect(page.getByText("喜欢摄影")).not.toBeVisible();
 });
 

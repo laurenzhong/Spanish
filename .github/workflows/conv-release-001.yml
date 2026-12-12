@@ -1,0 +1,32 @@
+name: Lucía release verification
+on:
+  push:
+    branches: [codex/conv-release-001]
+    paths: [.github/workflows/conv-release-001.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [desktop, mobile]
+    env:
+      CI: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      NODE_OPTIONS: "--max-old-space-size=5120"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec eslint tests/e2e/product-shell.spec.ts --max-warnings=0
+      - run: pnpm typecheck
+      - run: pnpm test:e2e --project=${{ matrix.task }}-chromium tests/e2e/product-shell.spec.ts --grep "navigates between all four|keeps discovery and conversation|adds Lucía|friend introduction|shares only the memory|target-specific memory|owned relationship memory" --reporter=line --retries=1
