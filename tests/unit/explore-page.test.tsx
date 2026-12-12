@@ -220,6 +220,7 @@ describe("ExplorePageContent", () => {
     fireEvent.click(screen.getByRole("tab", { name: "内容包" }));
     expect(screen.getByRole("tab", { name: "内容包" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("咖啡馆里的新朋友")).toBeInTheDocument();
+    expect(screen.getAllByText("可开始")).toHaveLength(1);
     expect(screen.queryByText("¿Cómo va todo?")).not.toBeInTheDocument();
   });
 
@@ -235,7 +236,7 @@ describe("ExplorePageContent", () => {
     expect(screen.getByRole("link", { name: "进入关联场景" })).toHaveAttribute("href", "/explore/scenarios/scenario.campus-administration");
     const [trigger] = screen.getAllByRole("button", { name: "用这句生成场景" });
     fireEvent.click(trigger!);
-    expect(screen.getByRole("radio", { name: /用收藏表达/u })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "用收藏表达" })).toBeChecked();
     await waitFor(() => expect(screen.getByRole("button", { name: "确认生成私人场景" })).toBeEnabled());
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/v1/scenarios"]);
     fireEvent.click(screen.getByRole("button", { name: "关闭私人场景生成" }));

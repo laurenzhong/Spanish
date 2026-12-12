@@ -157,16 +157,16 @@ export function CorpusWorkbench({ initialState }: { initialState: CorpusExamples
         </div>
         {!applied.query && !hasScope ? <div className="corpus-suggestions"><span>试着查</span>{examples.map((query) => <button type="button" lang="es" key={query} onClick={() => search(query)}>{query}<span aria-hidden="true">↗</span></button>)}</div> : null}
         <div className="corpus-type-tabs" role="group" aria-label="用例内容类型">{kinds.map((kind) => <button key={kind.value} type="button" aria-pressed={(applied.contentKind ?? "") === kind.value} onClick={() => navigate({ contentKind: kind.value || undefined, documentKind: undefined })}>{kind.label}</button>)}</div>
-        {hasScope ? <p className="corpus-scope">仅查看传入的词条或来源范围。<button type="button" onClick={() => navigate({ entryId: undefined, entryKind: undefined, stableKey: undefined, sourceKind: undefined, documentKind: undefined })}>查全部资料</button></p> : null}
+        {hasScope ? <p className="corpus-scope">仅限当前词条或来源<button type="button" onClick={() => navigate({ entryId: undefined, entryKind: undefined, stableKey: undefined, sourceKind: undefined, documentKind: undefined })}>查全部资料</button></p> : null}
         <div className="corpus-feedback" aria-live="polite" aria-atomic="true">
-          {status === "error" ? <p role="alert">暂时无法读取真实用例。{data ? "上一组结果仍保留。" : ""}<button type="button" onClick={() => { stop(); setRetry((value) => value + 1); }}>重试</button></p> : loading ? <p role="status">{data ? "正在查询，上一组结果仍保留…" : "正在读取真实用例…"}</p> : <p>{data?.total ?? 0} 条{displayed.query ? `“${displayed.query}”的` : "真实"}用例{displayed.query ? " · 匹配具体词形，忽略大小写与重音" : " · 按来源交错展示"}</p>}
+          {status === "error" ? <p role="alert">暂时无法读取真实用例。{data ? "上一组结果仍保留。" : ""}<button type="button" onClick={() => { stop(); setRetry((value) => value + 1); }}>重试</button></p> : loading ? <p role="status">{data ? "正在查询，上一组结果仍保留…" : "正在读取真实用例…"}</p> : <p>{data?.total ?? 0} 条{displayed.query ? `“${displayed.query}”的` : "真实"}用例{displayed.query ? " · 匹配具体词形，忽略大小写与重音" : ""}</p>}
           {notice ? <p>{notice}</p> : null}
           {unsupported || speech.errorMessage ? <p role="alert">{unsupported ? "当前浏览器不支持合成朗读，可以到原处听。" : speech.errorMessage}</p> : null}
         </div>
         {comparison.length ? <section className="corpus-comparison" aria-label="用例对照">
           <header><div><Icon name="compare" /><h2>放在一起看 <span>{comparison.length} / 3</span></h2></div><button type="button" onClick={() => { if (speech.speakingId?.startsWith("comparison:")) stop(); setComparison([]); setNotice(""); }}>清空对照</button></header>
           <div className="corpus-comparison__grid">{comparison.map((item, index) => <article key={item.id}><div className="corpus-comparison__meta"><span>0{index + 1} · {labels[item.contentKind]}</span><button type="button" aria-label={`移除对照：${item.sourceTitle}`} onClick={() => toggleComparison(item)}><Icon name="close" /></button></div><p lang="es">{item.text}</p>{showTranslation && item.translation ? <p className="corpus-translation">{item.translation}</p> : null}<p className="corpus-comparison__title">{item.sourceTitle}</p><footer>{speakButton(item, "comparison")}{sourceLink(item)}</footer></article>)}</div>
-          <p className="corpus-comparison__note">对比搭配、句型和前后语境。对照仅保留在本页，刷新后清除。</p>
+          <p className="corpus-comparison__note">刷新后会清空对照。</p>
         </section> : null}
         {data?.items.length ? <div className="corpus-example-list" aria-label="真实用例" aria-busy={loading}>{data.items.map((item, index) => {
           const selected = comparison.some((entry) => entry.id === item.id);
@@ -179,7 +179,7 @@ export function CorpusWorkbench({ initialState }: { initialState: CorpusExamples
             <div className="corpus-example__body">
               <div className="corpus-example__meta"><span>{labels[item.contentKind]}</span><span>{item.sourceName}</span><span>{item.location.kind === "text" ? `第${item.location.segmentIndex + 1}段` : `${Math.floor(item.location.startMs / 60000)}:${String(Math.floor(item.location.startMs / 1000) % 60).padStart(2, "0")}`}</span></div>
               <p className="corpus-example__text" lang="es"><Highlight text={text} query={displayed.query} match={displayed.match} /></p>
-              {excerpted ? <p className="corpus-example__excerpt-note">{displayed.query ? "显示命中句" : "显示段落开头"} · 展开前后文可读完整段落</p> : null}
+              {excerpted ? <p className="corpus-example__excerpt-note">{displayed.query ? "显示命中句" : "显示段落开头"}</p> : null}
               {showTranslation && item.translation ? <p className="corpus-translation">{item.translation}</p> : null}
               <p className="corpus-example__title">{item.sourceTitle}</p>
               <div className="corpus-example__actions">{speakButton(displayItem)}<button type="button" className="corpus-tool" aria-pressed={selected} onClick={() => toggleComparison(displayItem)}><Icon name="compare" /><span>{selected ? "已加入对照" : "加入对照"}</span></button>{sourceLink(item)}</div>
@@ -196,7 +196,13 @@ export function CorpusWorkbench({ initialState }: { initialState: CorpusExamples
         </div> : !data ? <div className="corpus-initial-placeholder" aria-hidden="true"><div /><div /><div /></div> : null}
         {data && data.items.length > 0 && pages > 1 ? <nav className="corpus-pagination" aria-label="语料分页"><button type="button" disabled={loading || data.page <= 1} onClick={() => navigate({ page: data.page - 1 })}>上一页</button><span>第 {data.page} / {pages} 页</span><button type="button" disabled={loading || data.page >= pages} onClick={() => navigate({ page: data.page + 1 })}>下一页</button></nav> : null}
       </section>
-      <aside className="corpus-guide"><p className="corpus-guide__eyebrow">从知道，到会用</p><h2>把词放回<br />真实语境里。</h2><p>看看它和哪些词一起出现，前一句说了什么，下一句又怎样回应。</p><ol><li><span>01</span><div><strong>查一句</strong><p>单词或词组都可以。不同变位要按实际词形查。</p></div></li><li><span>02</span><div><strong>多看几处</strong><p>把两三条加入对照，观察不同内容里的搭配。</p></div></li><li><span>03</span><div><strong>回到原处听读</strong><p>查看原文或跳到字幕时间点，保留完整情境。</p></div></li></ol><details><summary>这里的内容与声音</summary><p>来自资料库的已发布文章与已审核字幕。译文只展示来源已有的内容；字幕片段可能跨句，需要结合前后文。“朗读”为浏览器合成声音，“到原处听”进入原播放器。</p></details></aside>
+      <aside className="corpus-guide">
+        <p>不同变位请按实际词形查询。最多可同时对照 3 条用例。</p>
+        <details>
+          <summary>内容与声音来源</summary>
+          <p>用例来自已发布文章和已审核字幕，仅显示原有译文。“朗读”使用合成语音，“到原处听”打开原播放器。</p>
+        </details>
+      </aside>
     </div>
   </div>;
 }

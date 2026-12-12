@@ -35,7 +35,10 @@ describe("scenario practice shared UI", () => {
     render(<ScenarioDetail scenario={scenario} />);
     expect(screen.getByRole("heading", { name: scenario.title })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /开始实战/ })).toHaveLength(1);
-    expect(screen.getByRole("link", { name: /开始实战/ })).toHaveAttribute("href", `/explore/scenarios/${key}/practice`);
+    expect(screen.getByRole("link", { name: "开始实战" })).toHaveAttribute("href", `/explore/scenarios/${key}/practice`);
+    expect(screen.getAllByText(scenario.cefr)).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "沟通目标" })).toBeInTheDocument();
+    expect(screen.queryByText("可直接借用")).not.toBeInTheDocument();
     expect(screen.getAllByText(/自然替代表达/).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: /^收藏表达：/ }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: /^朗读表达：/ })).toHaveLength(scenario.expressions.length);

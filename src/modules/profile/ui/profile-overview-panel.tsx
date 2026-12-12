@@ -235,15 +235,13 @@ export function ProfileOverviewPanel({ onError, retryToken = 0, showError = true
     <div className="profile-dashboard" data-testid="profile-overview">
       {error && showError ? (
         <div className="profile-data-warning" role="alert">
-          <span>暂时无法读取最新能力证据，当前只显示空状态。</span>
+          <span>暂时无法读取最新能力证据。</span>
           <button onClick={() => void loadOverview()} type="button">重试</button>
         </div>
       ) : null}
       <section className="profile-dashboard__summary" aria-label="能力总览摘要">
         <div>
-          <p className="eyebrow eyebrow--accent">{hasEvidence ? "你新获得的能力" : "你的第一步"}</p>
           <h2>{hasEvidence && nextAxis?.mastery !== null ? `正在建立${nextAxis?.label ?? "口语能力"}` : "完成第一次口语练习，开始积累真实证据"}</h2>
-          <p>{hasEvidence ? "状态来自真实练习样本；掌握程度、可信度和口语覆盖分开显示。" : "完成一次完整表达后，这里会显示可追溯的能力变化，而不是虚构的分数。"}</p>
         </div>
         <div className="profile-dashboard__stats">
           <div>
@@ -298,7 +296,6 @@ export function ProfileOverviewPanel({ onError, retryToken = 0, showError = true
       {selectedAxis ? (
         <section className="profile-axis-detail" aria-live="polite" aria-labelledby="profile-axis-detail-title">
           <div>
-            <p className="eyebrow eyebrow--accent">维度详情</p>
             <h2 id="profile-axis-detail-title">{selectedAxis.label}</h2>
             <p>{selectedAxis.description}</p>
           </div>
@@ -334,7 +331,6 @@ export function ProfileOverviewPanel({ onError, retryToken = 0, showError = true
       <section className="profile-evidence" aria-labelledby="profile-evidence-title">
         <div className="section-heading">
           <div>
-            <p className="eyebrow eyebrow--accent">为什么这样判断</p>
             <h2 id="profile-evidence-title">最近的证据</h2>
             <p>来自真实练习的片段，不展示原始录音或完整转写。</p>
           </div>
@@ -360,7 +356,6 @@ export function ProfileOverviewPanel({ onError, retryToken = 0, showError = true
         <summary>查看完整证据明细</summary>
         <div className="section-heading">
           <div>
-            <p className="eyebrow eyebrow--accent">可追溯明细</p>
             <h2 id="profile-axis-table-title">每个维度的证据状态</h2>
           </div>
         </div>

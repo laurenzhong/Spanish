@@ -477,7 +477,7 @@ describe("video learning workbench", () => {
     act(() => second.lifecycle().onStateChange("paused"));
     // A conflict no longer tells the reader to reload the page: the workbench
     // offers a control that re-reads the server revision in place.
-    expect(await screen.findByText("进度已在其他页面更新。重新读取服务器进度后即可继续同步，不需要刷新整个页面。")).toBeVisible();
+    expect(await screen.findByText("进度已在其他页面更新，请重新读取后继续同步。")).toBeVisible();
     expect(screen.getByRole("button", { name: "重新读取服务器进度" })).toBeInTheDocument();
   });
 });

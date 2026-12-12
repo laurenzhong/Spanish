@@ -121,7 +121,6 @@ export function VoiceComposer({
     const controller = new AbortController();
     transcriptionAbortRef.current = controller;
     setTranscribing(true);
-    setNotice("正在整理语音……");
     try {
       const form = new FormData();
       form.append("audio", audio.blob, "conversation.webm");

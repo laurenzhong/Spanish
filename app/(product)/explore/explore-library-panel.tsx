@@ -100,7 +100,18 @@ function matchesPack(pack: ExploreCardDto, query: string): boolean {
 function PackCard({ pack, selected, onSelect }: Readonly<{ pack: ExploreCardDto; selected: boolean; onSelect: () => void }>) {
   const progress = pack.progress ? `${pack.progress.completedSteps}/${pack.progress.totalSteps}` : null;
   const status = pack.status === "in_progress" ? "进行中" : pack.status === "draft" ? "草稿预览" : pack.status === "unavailable" ? "暂不可用" : "可开始";
-  const body = <><div className="explore-pack-card__art"><span>{pack.level} · {pack.version}</span><strong>{pack.skills.map((skill) => skillLabels[skill]).join(" / ")}</strong></div><div className="explore-pack-card__body"><div className="explore-pack-card__meta"><span>{pack.durationLabel}</span><span>{pack.saved ? "已收藏" : status}</span></div><h3>{pack.title}</h3><p>{pack.summary}</p><div className="explore-pack-card__footer"><span>{pack.source?.title ?? "Sueño 内容"}</span><span>{progress ? `进度 ${progress}` : status}</span></div></div></>;
+  const body = <>
+    <div className="explore-pack-card__art"><span>{pack.level}</span><strong>{pack.skills.map((skill) => skillLabels[skill]).join(" / ")}</strong></div>
+    <div className="explore-pack-card__body">
+      <div className="explore-pack-card__meta"><span>{pack.durationLabel}</span><span>{pack.saved ? "已收藏" : status}</span></div>
+      <h3>{pack.title}</h3>
+      <p>{pack.summary}</p>
+      <div className="explore-pack-card__footer">
+        <span>{pack.source?.title ?? "Sueño 内容"}</span>
+        {progress ? <span>进度 {progress}</span> : pack.saved ? <span>{status}</span> : null}
+      </div>
+    </div>
+  </>;
   const className = `explore-pack-card${selected ? " is-selected" : ""}`;
   return pack.route
     ? <a className={className} data-status={pack.status} href={pack.route} aria-current={selected ? "true" : undefined} onClick={onSelect}>{body}</a>

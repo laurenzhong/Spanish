@@ -234,15 +234,6 @@
     min-height: 44px;
   }
 
-  .personal-scenario-generator__choices label small {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
   .personal-scenario-generator__options {
     max-height: min(136px, 22dvh);
   }

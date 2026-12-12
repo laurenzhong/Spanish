@@ -5,7 +5,7 @@ import type { ScenarioHistoryItem } from "../repositories";
 export function ScenarioHistory({ items }: Readonly<{ items: readonly ScenarioHistoryItem[] }>) {
   return <main className="scenario-history page-stack">
     <header className="page-header">
-      <div><h1>场景练习历史</h1><p>查看已完成的场景和逐轮复盘。</p></div>
+      <h1>场景练习历史</h1>
       <nav aria-label="场景历史导航">
         <Link className="secondary-action" href="/explore">返回探索</Link>
         <Link className="secondary-action" href="/learn/repetitions" prefetch={false}>到期复现</Link>

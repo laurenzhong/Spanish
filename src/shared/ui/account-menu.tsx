@@ -109,7 +109,7 @@ export function AccountMenu() {
       {open ? (
         <div className="account-menu__popover" role="menu" aria-label="账户菜单">
           <div className="account-menu__identity">
-            <div className="account-menu__identity-head"><Avatar profile={profile} size="lg" /><div><span className="eyebrow">当前账户</span><strong>{displayName}</strong><small>{language}学习者</small></div></div>
+            <div className="account-menu__identity-head"><Avatar profile={profile} size="lg" /><div><strong>{displayName}</strong><small>{language}学习者</small></div></div>
               <div className="account-menu__uid"><span><small>公开 UID</small><code>{profile?.publicUid ?? (notice ? "暂不可用" : "读取中…")}</code></span><button type="button" onClick={copyUid} disabled={!profile?.publicUid} aria-label="复制公开 UID">复制</button></div>
             {notice ? <p className="account-menu__notice" role="status">{notice}</p> : null}
           </div>

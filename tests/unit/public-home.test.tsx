@@ -240,6 +240,8 @@ describe("public home", () => {
 
     expect(steps).toHaveLength(3);
     expect(steps[0]).toHaveAttribute("aria-pressed", "true");
+    expect(steps[0]).toHaveAccessibleName(/^01\s*听见情境$/);
+    expect(within(loop).queryByText(/点一步看/)).not.toBeInTheDocument();
     expect(within(loop).getByText("¿Te apetece seguir hablando después?")).toBeInTheDocument();
 
     fireEvent.click(steps[2]);

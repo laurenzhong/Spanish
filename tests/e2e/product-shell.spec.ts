@@ -647,11 +647,11 @@ test("shows provider settings and keeps them usable across the release viewport 
   for (const width of [320, 375, 390, 414, 768, 1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: width < 600 ? 760 : 900 });
     await page.goto("/me#preferences");
-    await expect(page.getByRole("region", { name: "Provider 设置" })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "临时人物回复 Provider" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "模型与语音服务" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "临时人物回复服务" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px overflow`).toBeLessThanOrEqual(width);
   }
-  await page.getByRole("combobox", { name: "临时人物回复 Provider" }).selectOption("openai");
+  await page.getByRole("combobox", { name: "临时人物回复服务" }).selectOption("openai");
   await expect(page.getByText("临时人物回复设置已保存。")).toBeAttached();
 });
 

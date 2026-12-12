@@ -50,22 +50,22 @@ const capabilities: readonly Capability[] = [
     title: "打开就是资料库",
     // "170+" rather than the 172 measured today: the library grows every day the
     // pipeline publishes, and a floor stays true while an exact count goes stale.
-    detail: "白名单来源每天增量发现，审核通过才发布；已有 170+ 个视频与播客版本，“学习”打开直接就是它们。",
+    detail: "170+ 个视频与播客版本，均已审核。",
     icon: "library",
   },
   {
     title: "逐句字幕跟随",
-    detail: "字幕跟着播放走，点任意一句回到那一刻，听不懂变成可定位。",
+    detail: "点一句字幕，就能从那句重听。",
     icon: "captions",
   },
   {
     title: "生词就地回看",
-    detail: "播放中直接查词、存词；查过的词落在一张按参考词频排列的 7,922 词架上。",
+    detail: "边听边查词、存词。词架按词频排列了 7,922 个词。",
     icon: "word",
   },
   {
     title: "说完再纠正",
-    detail: "9 个可练场景里都是这个顺序：完整表达之前不打断，低置信度转写不会算成退步。",
+    detail: "9 个可练场景，等你说完再给反馈。",
     icon: "mic",
   },
   {
@@ -128,7 +128,7 @@ export default function PublicHomeExperience() {
             <div className="landing-hero__intro">
               <p className="landing-eyebrow">西语 · 听说优先 · 个人 Alpha</p>
               <h1 id="public-home-title"><span>把认识的<span className="landing-hero__keep">西语</span>，</span><span>变成真正说得出口的话。</span></h1>
-              <p className="landing-lede">真实语速的视频和播客，配上逐句字幕与词语回看：先听懂，再把完整意思说出口。</p>
+              <p className="landing-lede">跟着真实语速的视频和播客练听力，再和 AI 好友 Lucía 练对话。</p>
             </div>
 
             <figure className="landing-demo">
@@ -155,7 +155,6 @@ export default function PublicHomeExperience() {
         <section className="landing-capabilities" aria-labelledby="capabilities-title">
           <div className="landing-section-head">
             <h2 id="capabilities-title">里面有什么</h2>
-            <p>每一屏都能直接开始，不需要先选模式、时长或目标。</p>
           </div>
           <ul className="landing-cards">
             {capabilities.map((capability) => (
@@ -173,30 +172,27 @@ export default function PublicHomeExperience() {
         <section className="landing-trust" aria-labelledby="trust-title">
           <div className="landing-section-head">
             <h2 id="trust-title">进步属于你</h2>
-            <p>学习时长只画热力图，不参与能力评分；关系记忆默认不共享。</p>
+            <p>学习时长只用于热力图，不参与能力评分。</p>
           </div>
           <div className="landing-trust__body">
             <div className="landing-chat">
-              <div className="landing-chat__head"><span lang="es">Lucía</span><small>关系记忆 · 只在允许时共享</small></div>
               <div className="landing-chat__message"><span lang="es">Lucía</span><p lang="es">¿Te apetece seguir hablando después?</p><small>18:42</small></div>
               <div className="landing-chat__message is-user"><span>你</span><p lang="es">Sí, me gustaría. Tengo un poco de tiempo.</p><small>18:43</small></div>
             </div>
             <ul className="landing-trust__rules">
-              <li><b>mastery / confidence</b><span>掌握度和证据可信度分开记录。</span></li>
-              <li><b>技术失败</b><span>低置信度或转写失败不会伪装成退步。</span></li>
-              <li><b>记忆隔离</b><span>教学画像不会被当作角色闲聊的资料。</span></li>
+              <li><b>能力评分</b><span>掌握度和证据可信度分开记录。</span></li>
+              <li><b>语音转写</b><span>转写失败或结果不可靠时，不会扣分。</span></li>
+              <li><b>隐私</b><span>角色之间不会聊起你的学习记录。</span></li>
             </ul>
           </div>
         </section>
 
         <section className="landing-closing" aria-labelledby="closing-title">
           <h2 id="closing-title">下一句话，从你自己的声音开始。</h2>
-          <p>打开就是资料库，选一段顺眼的开始就好。</p>
         </section>
 
         <footer className="landing-footer">
           <Link className="landing-wordmark" href="/" aria-label="Sueño 首页">Sue<span>ñ</span>o</Link>
-          <span>把话说出来</span>
           <a href="/login">登录</a>
         </footer>
       </div>

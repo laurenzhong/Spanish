@@ -8,11 +8,11 @@ type Option = Readonly<{ id: string; label: string; detail: string | null }>;
 type Sources = Readonly<{ savedExpressions: readonly Option[]; readingHighlights: readonly Option[]; recentErrors: readonly Option[] }>;
 type SourceType = "topic" | "saved-expression" | "reading" | "recent-error";
 const emptySources: Sources = { savedExpressions: [], readingHighlights: [], recentErrors: [] };
-const choices: readonly Readonly<{ type: SourceType; label: string; hint: string }>[] = [
-  { type: "topic", label: "按主题", hint: "例如看病、邻里沟通、旅行或工作交流" },
-  { type: "saved-expression", label: "用收藏表达", hint: "把主动收藏的表达放进新语境" },
-  { type: "reading", label: "从阅读迁移", hint: "把自己的阅读选区变成口语任务" },
-  { type: "recent-error", label: "练近期难点", hint: "只使用已确认、可信的近期问题" },
+const choices: readonly Readonly<{ type: SourceType; label: string }>[] = [
+  { type: "topic", label: "按主题" },
+  { type: "saved-expression", label: "用收藏表达" },
+  { type: "reading", label: "用阅读选区" },
+  { type: "recent-error", label: "练近期难点" },
 ];
 
 function id(prefix: string) { return `${prefix}-${crypto.randomUUID()}`; }
@@ -80,7 +80,7 @@ export function PersonalScenarioGenerator({ onClose, onCreated, initialSource, i
   return <section id="explore-generator" className="personal-scenario-generator" aria-labelledby="personal-scenario-generator-title" aria-busy={status === "generating"} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}>
     <div className="personal-scenario-generator__heading"><h2 id="personal-scenario-generator-title">生成私人场景</h2><button ref={closeButton} type="button" onClick={onClose} aria-label="关闭私人场景生成">关闭</button></div>
     <p>生成后的场景只对你可见。</p>
-    <div className="personal-scenario-generator__choices" role="radiogroup" aria-label="场景生成来源">{choices.map((choice) => <label key={choice.type} className={sourceType === choice.type ? "is-selected" : ""}><input className="sr-only" type="radio" name="generation-source-type" value={choice.type} checked={sourceType === choice.type} disabled={status === "generating"} onChange={() => selectType(choice.type)} /><strong>{choice.label}</strong><small>{choice.hint}</small></label>)}</div>
+    <div className="personal-scenario-generator__choices" role="radiogroup" aria-label="场景生成来源">{choices.map((choice) => <label key={choice.type} className={sourceType === choice.type ? "is-selected" : ""}><input className="sr-only" type="radio" name="generation-source-type" value={choice.type} checked={sourceType === choice.type} disabled={status === "generating"} onChange={() => selectType(choice.type)} /><strong>{choice.label}</strong></label>)}</div>
     {sourceType === "topic" ? <label className="personal-scenario-generator__field"><span>练习主题</span><input ref={topicInput} value={topic} maxLength={200} disabled={status === "generating"} placeholder="例如：在药店说明症状并询问用法" onChange={(event) => { setTopic(event.target.value); idempotencyKey.current = null; setCreated(null); setStatus("idle"); }} /></label> : initialSource?.sourceType === sourceType && initialSource.sourceId === sourceId ? <div className="personal-scenario-generator__selected-source"><span>已从表达库选择</span><strong lang="es">{initialLabel}</strong></div> : options.length ? (
       <fieldset className="personal-scenario-generator__sources" disabled={status === "generating"}>
         <legend>选择一项</legend>
@@ -97,6 +97,6 @@ export function PersonalScenarioGenerator({ onClose, onCreated, initialSource, i
     {availability === "loading" ? <p role="status">正在读取你的可用来源…</p> : null}
     {availability === "unavailable" ? <p role="status">私人生成暂不可用，你仍可以浏览现有场景。</p> : null}
     {availability === "error" ? <p role="alert">暂时无法读取生成来源。 <button type="button" onClick={() => { setAvailability("loading"); setSourceRequest((current) => current + 1); }}>重试</button></p> : null}
-    {created ? <div className="personal-scenario-generator__created" role="status"><strong>{created.title}</strong><span>私人场景已经保存，可以立即开始。</span><Link className="primary-action" href={created.route}>查看并开始</Link></div> : <div className="personal-scenario-generator__actions"><button type="button" className="primary-action" disabled={!ready || status === "generating"} onClick={() => void generate()}>{status === "generating" ? "正在生成…" : "确认生成私人场景"}</button>{status === "error" ? <span role="alert">暂时无法确认生成结果。可以用同一请求重试。</span> : null}</div>}
+    {created ? <div className="personal-scenario-generator__created" role="status"><strong>{created.title}</strong><span>私人场景已保存</span><Link className="primary-action" href={created.route}>查看并开始</Link></div> : <div className="personal-scenario-generator__actions"><button type="button" className="primary-action" disabled={!ready || status === "generating"} onClick={() => void generate()}>{status === "generating" ? "正在生成…" : "确认生成私人场景"}</button>{status === "error" ? <span role="alert">暂时无法确认生成结果，请重试。</span> : null}</div>}
   </section>;
 }

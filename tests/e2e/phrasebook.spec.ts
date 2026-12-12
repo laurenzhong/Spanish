@@ -46,7 +46,7 @@ test("supports recall, reference answers, retrying a subset and keyboard exit wi
   await practice.getByRole("button", { name: "查看参考表达" }).click();
   await expect(practice.getByText("¿Qué tal te va con el español?", { exact: true })).toBeVisible();
   await practice.getByRole("button", { name: "还想再练" }).click();
-  await expect(practice.getByRole("heading", { name: "给表达一个真实的使用机会" })).toBeFocused();
+  await expect(practice.getByRole("heading", { name: "自测完成" })).toBeFocused();
   await practice.getByRole("button", { name: "再练刚才的表达" }).click();
   await expect(practice.locator("[lang=es]")).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -114,5 +114,5 @@ test("keeps self-test usable when the shared pronunciation service is unavailabl
   await page.getByRole("button", { name: "朗读参考表达" }).click();
   await expect(page.locator(".phrasebook-feedback")).toContainText("暂时无法朗读");
   await page.getByRole("button", { name: "想到说法了" }).click();
-  await expect(page.getByRole("heading", { name: "给表达一个真实的使用机会" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "自测完成" })).toBeVisible();
 });

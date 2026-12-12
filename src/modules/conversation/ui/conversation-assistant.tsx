@@ -320,14 +320,12 @@ export function ConversationAssistant({
             <button className="conversation-assistant__action" disabled={pending} onClick={askGrammar} type="button">检查语法</button>
             <button className="conversation-assistant__action conversation-assistant__action--structure" disabled={pending} onClick={askStructure} type="button">分析句子成分</button>
           </div>
-          <p className="conversation-assistant__hint">分析句子成分时不填写内容，会分析对方最后一句；检查语法会优先使用这里的文字，没有时使用聊天输入框的草稿；提问框按 Enter 发送，Shift + Enter 换行。</p>
+          <p className="conversation-assistant__hint">提问框留空时，可分析对方最后一句，或检查聊天草稿的语法。</p>
           {notice ? <p className="conversation-assistant__notice" role="status">{notice}</p> : null}
           {errorMessage ? <p className="conversation-assistant__notice conversation-assistant__notice--error" role="alert">{errorMessage}</p> : null}
 
           <div aria-live="polite" className="conversation-assistant__transcript">
-            {entries.length === 0
-              ? <p className="conversation-assistant__empty">不知道怎么回复、想检查一句西语，或想拆解句子成分？点上面的快捷操作，或在下面直接提问。</p>
-              : entries.map((entry) => <section
+            {entries.map((entry) => <section
                 aria-busy={entry.status === "pending" || undefined}
                 className="conversation-assistant__entry"
                 data-status={entry.status}

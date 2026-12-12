@@ -26,7 +26,7 @@ describe("provider settings panel", () => {
   it("shows accessible loading, status, and unavailable choices", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(response), { status: 200 })));
     render(<ProviderSettingsPanel />);
-    expect(screen.getByRole("region", { name: "Provider 设置" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("region", { name: "模型与语音服务" })).toHaveAttribute("aria-busy", "true");
     expect(await screen.findByRole("heading", { name: "临时人物回复" })).toBeInTheDocument();
     expect(screen.getByText("运行正常")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "OpenAI（未配置）" })).toBeDisabled();
@@ -39,7 +39,7 @@ describe("provider settings panel", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     render(<ProviderSettingsPanel />);
-    const select = await screen.findByRole("combobox", { name: "临时人物回复 Provider" });
+    const select = await screen.findByRole("combobox", { name: "临时人物回复服务" });
     select.focus();
     await act(async () => { fireEvent.change(select, { target: { value: "minimax" } }); });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/v1/me/provider-preferences", expect.objectContaining({ method: "PATCH" })));
@@ -50,7 +50,7 @@ describe("provider settings panel", () => {
   it("offers an inline retry when status loading fails", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
     render(<ProviderSettingsPanel />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("暂时无法读取 Provider 状态");
-    expect(screen.getByRole("button", { name: "重新加载 Provider 状态" })).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("暂时无法读取服务状态");
+    expect(screen.getByRole("button", { name: "重新加载服务状态" })).toBeInTheDocument();
   });
 });

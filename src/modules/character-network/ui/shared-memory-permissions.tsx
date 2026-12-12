@@ -86,7 +86,6 @@ export function SharedMemoryPermissions({ onError, retryToken = 0, showError = t
   return (
     <section className="privacy-permissions" aria-labelledby="privacy-permissions-title">
       <header>
-        <p className="eyebrow eyebrow--accent">关系隐私</p>
         <h2 id="privacy-permissions-title">已授权给角色的资料</h2>
         <p>这里的授权只对指定角色生效。撤销后，原始记忆仍保留在你的账户中。</p>
       </header>

@@ -19,7 +19,7 @@ export function ContentWorkflowDashboard({ sources, runs, candidates }: Props) {
         <div>
           <p className="eyebrow">仅所有者</p>
           <h1>内容工作流</h1>
-          <p>自动化只生成候选。审核、批准和发布是彼此独立的显式操作。</p>
+          <p>自动采集只生成候选，审核通过后需手动发布。</p>
         </div>
       </header>
 
@@ -31,20 +31,20 @@ export function ContentWorkflowDashboard({ sources, runs, candidates }: Props) {
       </section>
 
       <section className="content-workflow__panel" aria-labelledby="candidate-list-title">
-        <div className="section-heading"><div><p className="eyebrow">候选库</p><h2 id="candidate-list-title">等待你的判断</h2></div></div>
+        <div className="section-heading"><h2 id="candidate-list-title">候选库</h2></div>
         {candidates.length ? (
           <ol className="content-workflow__candidate-list">
             {candidates.map((candidate) => (
               <li key={candidate.id}>
                 <a href={`/me/content-workflow/${encodeURIComponent(candidate.id)}`}>
                   <span className="content-workflow__type">{typeLabel[candidate.contentType]}</span>
-                  <span><strong>{candidate.title}</strong><small>{candidate.status} · 权 {candidate.rightsStatus} · revision {candidate.revision}</small></span>
+                  <span><strong>{candidate.title}</strong><small>{candidate.status} · 权利状态 {candidate.rightsStatus} · 修订版 {candidate.revision}</small></span>
                   <span>{candidate.publicationStatus === "draft" ? "查看审核" : candidate.publicationStatus === "published" ? "已发布" : "已撤下"}</span>
                 </a>
               </li>
             ))}
           </ol>
-        ) : <p className="content-workflow__empty">候选库为空。自动采集任务运行后，新候选会出现在这里。</p>}
+        ) : <p className="content-workflow__empty">暂无候选。</p>}
       </section>
 
       <div className="content-workflow__columns">

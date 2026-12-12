@@ -40,10 +40,10 @@ export function PreferencesPanel() {
   return (
     <section className="preferences-panel" aria-labelledby="preferences-title">
       <div className="preferences-panel__heading">
-        <div><span className="eyebrow">练习体验</span><h2 id="preferences-title">偏好设置</h2></div>
+        <h2 id="preferences-title">偏好设置</h2>
         {saved ? <span className="preferences-panel__saved" role="status">已保存</span> : null}
       </div>
-      <p className="preferences-panel__intro">这些设置会立即在当前设备生效，不会改变你的学习证据。</p>
+      <p className="preferences-panel__intro">更改立即生效，不影响已有学习记录。</p>
       <fieldset className="preferences-panel__field">
         <legend>反馈方式</legend>
         <label><input type="radio" name="correction-mode" checked={correctionMode === "balanced"} onChange={() => save("balanced", voicePreference)} />平衡：只突出影响理解的问题</label>
