@@ -266,8 +266,10 @@ test("adds Lucía as a pinned contact only after explicit approval", async ({ pa
   await expect(luciaContact).not.toHaveAttribute("aria-current", "page");
   await luciaContact.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "取消置顶" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await luciaContact.click();
+  const openThread = page.getByRole("menuitem", { name: "打开好友对话" });
+  await expect(openThread).toHaveAttribute("href", "/chat/lucia");
+  await openThread.click();
+  await expect(page.getByRole("menu", { name: "Lucía Martín 的好友操作" })).toHaveCount(0);
   await expect(page).toHaveURL(/\/chat\/lucia$/);
   // The rail stays mounted but is hidden when the phone shows the thread.
   await expect(page.locator('.conversation-contact-rail a[href="/chat/lucia"]')).toHaveAttribute("aria-current", "page");
