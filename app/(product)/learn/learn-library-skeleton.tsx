@@ -1,51 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-
-function getSkeletonCount(grid: HTMLDivElement): number {
-  const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
-  const firstCard = grid.querySelector<HTMLElement>(".media-card--skeleton");
-  const rowHeight = firstCard?.getBoundingClientRect().height || Math.max(220, grid.clientWidth / columns * 0.72);
-  const gridTop = grid.getBoundingClientRect().top;
-  const visibleRows = Math.ceil(Math.max(window.innerHeight - gridTop, rowHeight) / rowHeight);
-  return Math.max(columns * 2, Math.min(columns * (visibleRows + 1), 24));
-}
-
 /**
- * The real library skeleton: the adaptive card grid `/learn` fills with real
- * media. It lives inside the page instead of the route-level `loading.tsx`, so
- * it is only shown for the library itself (direct visit, filter/search
- * navigation). Navigating from a card into a media subroute no longer displays
- * this grid: the route-level fallback is the neutral shell in `loading.tsx`.
+ * Stream a full page of cards. The fallback may never hydrate, so CSS alone
+ * sizes the visible grid. The client boundary keeps repeated placeholders out
+ * of the Flight payload. The parent route's loading shell stays grid-free.
  */
 export function LearnLibrarySkeleton() {
-  const gridRef = useRef<HTMLDivElement>(null);
-  const [skeletonCount, setSkeletonCount] = useState(8);
-
-  useEffect(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
-    let frame = 0;
-    const updateCount = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        setSkeletonCount((current) => {
-          const next = getSkeletonCount(grid);
-          return current === next ? current : next;
-        });
-      });
-    };
-    updateCount();
-    const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateCount);
-    resizeObserver?.observe(grid);
-    window.addEventListener("resize", updateCount, { passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      resizeObserver?.disconnect();
-      window.removeEventListener("resize", updateCount);
-    };
-  }, []);
-
   return (
     <div className="page-stack media-library media-library--loading" data-testid="learn-loading" aria-busy="true">
       <header className="media-library__topbar">
@@ -65,14 +25,14 @@ export function LearnLibrarySkeleton() {
           <div className="media-library__search-loading-field"><span /></div>
         </div>
       </header>
-      <div className="media-grid media-grid--loading" aria-hidden="true" ref={gridRef}>
-        {Array.from({ length: skeletonCount }, (_, index) => (
+      <div className="media-grid media-grid--loading" aria-hidden="true">
+        {Array.from({ length: 24 }, (_, index) => (
           <article className="media-card media-card--skeleton" key={index}>
             <div className="media-card__art" />
             <div className="media-card__body">
-              <div className="media-card__skeleton-meta"><span /><span /></div>
-              <div className="media-card__skeleton-title"><span /><span /></div>
-              <div className="media-card__skeleton-source"><span /><span /></div>
+              <div className="media-card__meta media-card__skeleton-meta"><span /><span /></div>
+              <h2 className="media-card__skeleton-title"><span /><span /></h2>
+              <div className="media-card__source media-card__skeleton-source"><span /><span /></div>
             </div>
           </article>
         ))}

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { findSegmentIndexAt, type MediaPlayback } from "../domain";
 import { AudioPlayerAdapter, type AudioPlayerFactory, type AudioPlayerPort, type AudioPlayerState } from "./audio-player-adapter";
 import { LexicalDrawer } from "./lexical-drawer";
+import { MediaCurrentSegmentLoading } from "./media-current-segment-loading";
 import { MediaEpisodePicker } from "./media-episode-picker";
 import { MediaSeriesRecommendations } from "./media-series-recommendations";
 import { SegmentTranscript, type CaptionMode, type TranscriptRenderState, type TranscriptWordsState } from "./segment-transcript";
@@ -512,11 +513,11 @@ function MediaLearningWorkbenchSession({ playback, playerFactory, nativeVideoFac
         <span className="media-current-segment__label">当前片段</span>
         <p lang="es">{activeSegment.sourceText}</p>
         {activeSegment.translation ? <p className="media-current-segment__translation">{activeSegment.translation}</p> : null}
-      </div> : playback.media.kind === "video" && transcriptRenderState === "loading" ? <div aria-hidden="true" className="media-current-segment media-current-segment--loading">
-        <span className="media-loading-line media-loading-line--segment-label" />
-        <span className="media-loading-line media-loading-line--segment" />
-      </div> : null}
-      <p className="media-player-status" role={playerError ? "alert" : "status"}>{playerError ?? playerStatusLabels[playerState]}</p>
+      </div> : playback.media.kind === "video" && transcriptRenderState === "loading" ? <MediaCurrentSegmentLoading /> : null}
+      <div className="media-player-tools">
+        <p className="media-player-status" role={playerError ? "alert" : "status"}>{playerError ?? playerStatusLabels[playerState]}</p>
+        <MediaEpisodePicker media={playback.media} />
+      </div>
       {playerError ? <button aria-label="重试播放" className="media-player-retry" onClick={retryPlayer} type="button">重试播放</button> : null}
       {progressSyncState === "conflict" ? <div className="media-progress-status is-error" role="alert">
         <p>进度已在其他页面更新，请重新读取后继续同步。</p>
@@ -526,7 +527,6 @@ function MediaLearningWorkbenchSession({ playback, playerFactory, nativeVideoFac
           : progressSyncState === "saving" ? <p className="media-progress-status" role="status">正在同步进度…</p>
             : progressSyncState === "saved" ? <p className="media-progress-status" role="status">进度已同步</p> : null}
       <MediaSeriesRecommendations completed={completed} key={`${playback.media.id}:${playerMountKey}`} media={playback.media} />
-      <MediaEpisodePicker media={playback.media} />
     </section>
     <section aria-labelledby="media-transcript-title" className="media-learning-workbench__transcript">
       <header><div><h2 id="media-transcript-title">字幕与文本</h2><span>{transcriptCountLabel}</span></div>

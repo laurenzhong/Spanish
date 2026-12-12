@@ -12080,7 +12080,7 @@ body {
   .media-sentence-controls button span { font-size: .7rem; }
   .media-learning-workbench__transcript { margin-right: -8px; margin-left: -8px; border-radius: 9px; }
   .media-learning-workbench__transcript > header { align-items: stretch; flex-direction: column; }
-  .caption-mode { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .caption-mode { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .segment-transcript > li { grid-template-columns: 44px minmax(0, 1fr); padding: 14px 10px; }
   .segment-transcript__word { min-height: 32px; }
   .lexical-drawer { z-index: 19; right: 0; bottom: calc(72px + env(safe-area-inset-bottom)); left: 0; width: 100%; max-height: min(58dvh, 520px); padding: 10px 18px 18px; border-width: 1px 0 0; border-radius: 18px 18px 0 0; }
@@ -12166,7 +12166,7 @@ body {
   --slideable-navigation-offset-y: 13px;
 }
 .media-library__topnav a[data-pending="true"] { opacity: .55; }
-.media-library--loading { min-height: 60vh; }
+.media-library--loading { min-height: 60vh; align-content: start; }
 .media-library--loading .media-library__topnav { color: var(--learn-muted); }
 /* The channel placeholders mirror the real tab metrics, so the row keeps its
    width and the search field keeps its column on narrow screens, where the
@@ -12181,13 +12181,14 @@ body {
 .media-library__toolbar--loading > span { display: block; height: 40px; border-radius: 7px; background: color-mix(in srgb, var(--learn-muted) 14%, var(--learn-surface-raised)); animation: media-loading-pulse 1.2s ease-in-out infinite alternate; }
 .media-library__toolbar--loading > span:first-child { width: 74px; }
 .media-library__toolbar--loading > span:last-child { width: 141px; animation-delay: 140ms; }
-.media-grid--loading { pointer-events: none; }
-.media-card--skeleton { display: grid; gap: 10px; min-width: 0; }
+/* Keep the full first page available at every column count without giving
+   narrow screens a long, scrollable list of empty cards. */
+.media-grid--loading { max-height: 100vh; overflow: clip; pointer-events: none; }
+.media-card--skeleton { display: grid; }
 .media-card--skeleton .media-card__art { border-color: var(--learn-line); background: color-mix(in srgb, var(--learn-muted) 10%, var(--learn-surface-raised)); animation: media-loading-pulse 1.2s ease-in-out infinite alternate; }
-.media-card--skeleton .media-card__body { display: grid; gap: 6px; }
 .media-card__skeleton-meta,
-.media-card__skeleton-source { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
-.media-card__skeleton-title { display: grid; gap: 6px; padding: 1px 0; }
+.media-card__skeleton-source { min-height: 1lh; align-items: center; }
+.media-card--skeleton .media-card__skeleton-title { display: grid; grid-template-rows: repeat(2, 1lh); align-items: center; }
 .media-card__skeleton-meta span,
 .media-card__skeleton-title span,
 .media-card__skeleton-source span { display: block; border-radius: 4px; background: color-mix(in srgb, var(--learn-muted) 22%, var(--learn-surface)); animation: media-loading-pulse 1.2s ease-in-out infinite alternate; }
@@ -12556,6 +12557,7 @@ body {
    dropped. Scope stays on this stack until the other page stacks that hold
    fixed children get the same treatment. */
 .page-stack.media-library { animation: page-enter var(--motion-standard) ease-out backwards; }
+.page-stack.media-library--loading { animation: none; }
 
 /* Filtering and sorting ride on the header rule together with the channel tabs
    and the search field. They used to own a full-width row of their own, which
@@ -12591,7 +12593,7 @@ body {
 .media-library__filter-actions .media-library__filter-cancel { border-color: var(--learn-line); color: var(--learn-muted); background: transparent; }
 
 .media-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 16px; }
-.media-card__link { gap: 10px; border-radius: 8px; }
+.media-card__link, .media-card--skeleton { gap: 10px; border-radius: 8px; }
 .media-card__link:focus-visible { outline: 2px solid var(--learn-accent); outline-offset: 5px; }
 .media-card__art { position: relative; display: grid; aspect-ratio: 16 / 9; place-items: center; overflow: hidden; border: 1px solid var(--learn-line); border-radius: 7px; background: var(--learn-surface-raised); box-shadow: none; }
 .media-card__art::before { display: none; }
@@ -12656,6 +12658,7 @@ body {
   .media-library__toolbar { order: 4; gap: 8px; }
   .media-library--loading .media-library__topnav > span { min-width: 44px; min-height: 44px; justify-content: center; font-size: 13px; }
   .media-library__search-loading-field { min-height: 46px; }
+  .media-library__toolbar--loading > span { height: 44px; }
   .media-library__toolbar--loading > span:last-child { width: 112px; }
   .media-library__filter-trigger { min-width: 44px; min-height: 44px; }
   .media-library__sort { min-width: 0; }
@@ -12681,7 +12684,7 @@ body {
      and count badge but drops the redundant word, so the channel tabs and the
      sort select both stay fully visible. */
   .media-library__filter-trigger span { display: none; }
-  .media-library__toolbar--loading > span:first-child { width: 40px; }
+  .media-library__toolbar--loading > span:first-child { width: 44px; }
   .media-grid { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .media-card__play { transition: none; } }
@@ -12696,14 +12699,11 @@ body {
 .media-loading-line--back { width: 146px; height: 14px; }
 .media-loading-line--meta { width: 84px; height: 12px; margin-left: auto; }
 .media-loading-line--title { width: min(72%, 720px); height: clamp(28px, 4vw, 44px); }
-.media-loading-line--subtitle { width: min(42%, 420px); height: 14px; }
 .media-detail__player--loading { min-height: 260px; aspect-ratio: 16 / 9; border-color: var(--learn-line, var(--border)); background: var(--learn-surface-raised, var(--surface-soft)); animation: media-loading-pulse 1.2s ease-in-out infinite alternate; }
-.media-current-segment--loading { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; min-height: 48px; align-items: center; padding: 10px 12px; border-left: 3px solid var(--learn-line, var(--border)); background: var(--learn-surface, var(--surface)); }
-.media-loading-line--segment-label { width: 56px; height: 10px; }
+.media-loading-line--segment-label { width: 4em; height: 10px; }
 .media-loading-line--segment { width: 78%; height: 13px; }
 .media-learning-workbench--loading .media-learning-workbench__transcript { min-height: 320px; }
-.media-learning-workbench--loading .media-learning-workbench__transcript > header { display: flex; min-height: 58px; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--learn-line, var(--border)); }
-.media-loading-line--transcript-title { width: 118px; height: 16px; }
+.media-loading-line--transcript-title { width: 5rem; height: 16px; }
 .media-loading-line--transcript-count { width: 38px; height: 11px; }
 .media-loading-transcript-lines { display: grid; gap: 18px; padding: 22px 16px; }
 .media-loading-transcript-lines span { display: block; width: 92%; height: 14px; border-radius: 5px; background: var(--learn-surface-raised, var(--surface-soft)); animation: media-loading-pulse 1.2s ease-in-out infinite alternate; }
@@ -13061,6 +13061,21 @@ body {
 .media-player-status { padding: 0 2px; }
 .media-progress-status { padding: 0 2px; }
 
+/* Keep the optional episode picker in the status row. Series membership
+   becomes known only after the server has resolved the media. */
+.media-player-tools {
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  margin-block: -4px;
+}
+.media-player-tools .media-player-status:only-child,
+.media-player-tools .media-player-status[role="alert"] { grid-column: 1 / -1; }
+.media-player-tools:has([role="alert"]) .media-episode-picker__toolbar { grid-column: 1 / -1; }
+
 /* The transcript needs enough width for readable Spanish lines. Keep the
    workbench stacked through tablet-sized desktop viewports, then enable the
    two-column layout once both panes can breathe. */
@@ -13144,6 +13159,19 @@ body {
   .media-learning-workbench .caption-mode button { min-width: 44px; }
 }
 
+/* On small phones the time readout fits beside the seek bar. This keeps
+   fullscreen on the button row without shrinking any touch targets. */
+@media (max-width: 359px) {
+  .media-detail__player--video .plyr--video:not(.plyr--fullscreen-active) .plyr__controls > .plyr__progress__container {
+    flex-basis: calc(100% - 76px);
+  }
+  .media-detail__player--video .plyr--video:not(.plyr--fullscreen-active) .plyr__controls > .plyr__time {
+    order: -1;
+    flex: 0 0 74px;
+    text-align: center;
+  }
+}
+
 @media (max-width: 560px) {
   .product-shell:has(.media-detail) .product-content {
     padding-top: 10px;
@@ -13189,6 +13217,7 @@ body {
     letter-spacing: 0;
     white-space: nowrap;
   }
+  .media-current-segment__translation { grid-column: 2; }
   .media-sentence-controls { gap: 4px; }
   .media-sentence-controls button, .media-sentence-controls label { min-height: 44px; }
   .media-learning-workbench__transcript { margin-right: -8px; margin-left: -8px; border-radius: 9px; }
@@ -13203,13 +13232,14 @@ body {
 
 .media-learning-workbench.media-learning-workbench--podcast {
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 10px;
 }
 
 .product-shell:has(.media-detail) .media-learning-workbench--podcast .media-learning-workbench__main {
   position: sticky;
   z-index: 3;
   top: max(12px, env(safe-area-inset-top));
+  gap: 8px;
   background: var(--learn-bg);
 }
 
@@ -13306,6 +13336,12 @@ body {
 }
 
 @media (max-width: 959px) {
+  /* Leave room for the player, the menu heading and the bottom navigation
+     when the phone is short enough that a 40dvh menu would overlap it. */
+  .media-learning-workbench--podcast .plyr__menu__container [role="menu"] {
+    max-block-size: clamp(88px, calc(100dvh - 370px - env(safe-area-inset-bottom)), 40dvh);
+  }
+
   .product-shell:has(.media-detail) .media-learning-workbench--podcast .media-learning-workbench__transcript {
     height: clamp(260px, calc(100dvh - 380px), 560px);
   }
@@ -13315,7 +13351,7 @@ body {
   .media-learning-workbench--podcast .audio-player-adapter {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-    padding: 12px 6px;
+    padding: 8px 6px;
   }
 
   .media-learning-workbench--podcast .audio-player-adapter__art {
@@ -14150,15 +14186,17 @@ body {
    are animated: `animation-fill-mode: both` keeps the keyframe's transform on
    every element it touches, and the 7,922-word shelf was keeping 7,923 filling
    animations alive — measured 17 fps scrolling with them, 56 fps without. */
-.media-grid > :nth-child(-n+4),
-.vocabulary-word-grid > :nth-child(-n+4),
-.vocabulary-study__grid > :nth-child(-n+4) {
-  animation: sueno-enter-up var(--motion-standard, 240ms) var(--motion-ease-out, ease-out) both;
-}
+@media (prefers-reduced-motion: no-preference) {
+  .media-grid:not(.media-grid--loading) > :nth-child(-n+4),
+  .vocabulary-word-grid > :nth-child(-n+4),
+  .vocabulary-study__grid > :nth-child(-n+4) {
+    animation: sueno-enter-up var(--motion-standard, 240ms) var(--motion-ease-out, ease-out) both;
+  }
 
-.media-grid > :nth-child(2), .vocabulary-word-grid > :nth-child(2), .vocabulary-study__grid > :nth-child(2) { animation-delay: 40ms; }
-.media-grid > :nth-child(3), .vocabulary-word-grid > :nth-child(3), .vocabulary-study__grid > :nth-child(3) { animation-delay: 80ms; }
-.media-grid > :nth-child(n+4), .vocabulary-word-grid > :nth-child(n+4), .vocabulary-study__grid > :nth-child(n+4) { animation-delay: 120ms; }
+  .media-grid > :nth-child(2), .vocabulary-word-grid > :nth-child(2), .vocabulary-study__grid > :nth-child(2) { animation-delay: 40ms; }
+  .media-grid > :nth-child(3), .vocabulary-word-grid > :nth-child(3), .vocabulary-study__grid > :nth-child(3) { animation-delay: 80ms; }
+  .media-grid > :nth-child(n+4), .vocabulary-word-grid > :nth-child(n+4), .vocabulary-study__grid > :nth-child(n+4) { animation-delay: 120ms; }
+}
 
 /* The reduced-motion blanket rule near the top of this file already collapses
    these animations; this keeps the final state visible instead of mid-frame. */

@@ -136,15 +136,31 @@ describe("vocabulary loading state", () => {
     expect(screen.getAllByRole("heading", { hidden: true }).map((heading) => heading.textContent)).toEqual(["词汇"]);
   });
 
-  it("is shaped like the shelf: rank bands with tiles under them", () => {
+  it("reserves search, count, autoplay, both recall modes and the rank rail without controls", () => {
     const { container } = render(<VocabularyLoading />);
 
-    const bands = container.querySelectorAll(".vocabulary-shelf__band");
+    const study = container.querySelector(".lexicon-shelf > .vocabulary-study");
+    expect(study?.querySelector(".vocabulary-toolbar .vocabulary-search")).toBeInTheDocument();
+    expect(study?.querySelector(".vocabulary-controls .lexicon-result-count")).toHaveTextContent("正在载入词汇表…");
+    expect(study?.querySelector(".vocabulary-toolbar .vocabulary-study__autoplay")).toBeInTheDocument();
+    expect(study?.querySelectorAll(".vocabulary-recall > .vocabulary-recall__toolbar")).toHaveLength(1);
+    expect(study?.querySelector(".vocabulary-recall__modes")?.childElementCount).toBe(2);
+    expect(study?.querySelector(".vocabulary-shelf__main > .vocabulary-rank-rail")).toBeInTheDocument();
+    expect(container.querySelectorAll("a, input, [tabindex]")).toHaveLength(0);
+  });
+
+  it("keeps a full hundred tiles in each compact rank band", () => {
+    const { container } = render(<VocabularyLoading />);
+
+    const bands = container.querySelectorAll(".vocabulary-shelf__body > .vocabulary-shelf__main > .vocabulary-shelf__bands > .vocabulary-shelf__band");
     const headings = container.querySelectorAll(".vocabulary-rank-band");
     const tiles = container.querySelectorAll(".vocabulary-study__word");
     expect(bands).toHaveLength(2);
     expect(Array.from(headings).map((heading) => heading.textContent)).toEqual(["排名 1 - 100:", "排名 101 - 200:"]);
-    expect(tiles).toHaveLength(24);
+    for (const band of bands) {
+      expect(band.querySelectorAll(".vocabulary-study__grid > li > .vocabulary-study__word")).toHaveLength(100);
+    }
+    expect(tiles).toHaveLength(200);
     expect(Array.from(tiles).every((tile) => tile.tagName === "DIV")).toBe(true);
     // The real tiles are buttons and carry `data-word-key`; a placeholder that
     // claimed either would be counted as a word by the page's own selectors.

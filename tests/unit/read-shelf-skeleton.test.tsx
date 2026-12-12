@@ -31,7 +31,7 @@ const articles: ArticleCardProjection[] = Array.from({ length: ARTICLE_PAGE_SIZE
   format: "story",
   estimatedReadingMinutes: 4,
   sourceName: "Sueño Editorial",
-  author: null,
+  author: "Sueño Content Team",
   publicationDate: "2026-08-26",
   assets: { audio: false, chineseSummary: false, wordHelp: false, image: false },
   oralTransferType: "summary",
@@ -83,6 +83,22 @@ describe("reading shelf loading state", () => {
     // The only heading carrying text is the page's own screen-reader title;
     // the rest are the (hidden) per-row title boxes the real list has too.
     expect(screen.getAllByRole("heading", { hidden: true }).map((heading) => heading.textContent).filter(Boolean)).toEqual(["阅读"]);
+  });
+
+  it("reserves separate wrapping source, author and level boxes beside the reading state", () => {
+    const loading = render(<ReadLoading />);
+    const row = loading.container.querySelector(".read-article-row");
+    const heading = childrenClasses(row?.querySelector(".read-article-row__heading"));
+    const metaCount = row?.querySelector(".read-article-row__meta")?.childElementCount;
+    const footer = childrenClasses(row?.querySelector(".read-article-row__footer"));
+    expect(loading.container.querySelector("a, input, button, select, summary")).toBeNull();
+    loading.unmount();
+
+    const shelf = render(<ReadShelf result={result} page={1} pageSize={ARTICLE_PAGE_SIZE} search="" topic="" cefr="" minutes="" source="public" sort="hot" />);
+    const article = shelf.container.querySelector("article.read-article-row");
+    expect(heading).toEqual(childrenClasses(article?.querySelector(".read-article-row__heading")));
+    expect(metaCount).toBe(article?.querySelector(".read-article-row__meta")?.childElementCount);
+    expect(footer).toEqual(childrenClasses(article?.querySelector(".read-article-row__footer")));
   });
 
   it("mirrors the rendered shelf's structure box for box", () => {

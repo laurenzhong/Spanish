@@ -515,6 +515,7 @@ describe("progressive transcript arrival", () => {
     expect(screen.getByText("字幕正在加载…")).toBeVisible();
     expect(screen.getByText("字幕加载中…")).toBeVisible();
     expect(view.container.querySelector(".media-current-segment--loading")).not.toBeNull();
+    expect(view.container.querySelector(".media-current-segment--loading .media-current-segment__translation")).toBeInTheDocument();
     expect(screen.queryByText("3 段")).not.toBeInTheDocument();
 
     view.rerender(<MediaLearningWorkbench playback={source} playerFactory={player.factory} transcriptExpectedSegments={3} transcriptState={{ status: "ready", segments: source.segments }} />);

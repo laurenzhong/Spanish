@@ -22,6 +22,46 @@ main.product-content:has(.page-stack.read-page) {
   padding-inline: 20px;
 }
 
+/* The field already reserves its desktop height, including both borders.
+   On touch layouts the search button increases the height inside the field. */
+@media (max-width: 799px) {
+  .read-shelf-skeleton .read-search__field::before {
+    content: "";
+    min-height: 44px;
+  }
+
+  .read-shelf-skeleton .read-shelf-skeleton__control {
+    min-height: 44px;
+  }
+}
+
+/* Approximate the source, author and level widths in the metadata font.
+   Let the shelf's flex wrapping and line heights determine the row height. */
+.read-shelf-skeleton .read-shelf-skeleton__line--meta {
+  width: 8.75em;
+  margin-block: calc((1lh - .5rem) / 2);
+}
+
+.read-shelf-skeleton .read-shelf-skeleton__line--meta:nth-child(2) { width: 13.5em; }
+.read-shelf-skeleton .read-shelf-skeleton__line--meta:last-child { width: 5.5em; }
+
+.read-shelf-skeleton .read-article-row__state,
+.read-shelf-skeleton h3 {
+  display: flex;
+  min-height: 1lh;
+  align-items: center;
+}
+
+.read-shelf-skeleton .read-article-row__state { flex: none; }
+.read-shelf-skeleton .read-shelf-skeleton__line--state { width: 3em; }
+
+.read-shelf-skeleton .read-article-row__topics span {
+  box-sizing: content-box;
+  height: 1lh;
+  padding-inline: 0;
+  background: var(--surface-muted, #eef0ec);
+}
+
 /* The reader owns its surface; shelf padding must not inset its chrome. */
 main.product-content:has(.page-stack.read-page):has(.article-reader) {
   width: 100%;

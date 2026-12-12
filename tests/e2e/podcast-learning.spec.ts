@@ -73,6 +73,7 @@ test("shows the compact podcast loading skeleton before the content arrives", as
   await expect(loading.locator(".media-current-segment")).toHaveCount(0);
   const player = await loading.locator(".media-detail__player--audio-loading").boundingBox();
   const transcript = await loading.locator(".media-learning-workbench__transcript").boundingBox();
+  const toolbar = await loading.locator(".media-learning-workbench__transcript > header").boundingBox();
   expect(player).not.toBeNull();
   expect(transcript).not.toBeNull();
   expect(player!.height).toBeLessThan(150);
@@ -86,6 +87,13 @@ test("shows the compact podcast loading skeleton before the content arrives", as
   await expect(loading).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Una mañana en el mercado" })).toBeVisible();
   await expect(page.locator(".media-detail__player .plyr")).toBeVisible();
+  const readyPlayer = await page.locator(".media-detail__player").boundingBox();
+  const readyTranscript = await page.locator(".media-learning-workbench__transcript").boundingBox();
+  const readyToolbar = await page.locator(".media-learning-workbench__transcript > header").boundingBox();
+  expect(Math.abs(readyPlayer!.y - player!.y)).toBeLessThan(4);
+  expect(Math.abs(readyPlayer!.height - player!.height)).toBeLessThan(4);
+  expect(Math.abs(readyTranscript!.y - transcript!.y)).toBeLessThan(4);
+  expect(Math.abs(readyToolbar!.height - toolbar!.height)).toBeLessThan(2);
 });
 
 test("learns from a reviewed podcast with audio, transcript, words, and progress", async ({ page }, testInfo) => {

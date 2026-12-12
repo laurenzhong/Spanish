@@ -1,0 +1,107 @@
+.loading:global(.media-detail) {
+  gap: 12px;
+}
+
+/* Match one title line and let the summary wrap like the real metadata. */
+.loading .title {
+  height: calc(clamp(1.25rem, 2vw, 1.8rem) * 1.35);
+}
+
+.metadata {
+  width: min(100%, 20rem);
+  height: 1lh;
+}
+
+.summary {
+  width: 4rem;
+  height: 24px;
+}
+
+.status {
+  width: 6rem;
+  height: 12px;
+  margin-block: 4px;
+}
+
+.loading :global(.media-learning-workbench__transcript) > header > div:first-child {
+  min-height: 1.5rem;
+  align-items: center;
+}
+
+.loading .captions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 11rem;
+  height: 38px;
+  align-items: center;
+  justify-items: center;
+}
+
+.captions > span {
+  width: 60%;
+  height: 12px;
+  background: var(--learn-line, var(--border));
+}
+
+.videoControls {
+  display: none;
+}
+
+@media (max-width: 959px) {
+  /* Mobile Plyr lays out its seek bar and controls outside the 16:9 frame. */
+  .loading .video {
+    aspect-ratio: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .video::after {
+    content: "";
+    width: 100%;
+    aspect-ratio: 16 / 9;
+  }
+
+  .videoControls {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 44px 44px minmax(0, 1fr) repeat(4, 44px);
+    grid-template-rows: 44px 44px;
+    gap: 2px;
+    padding: 0 4px 4px;
+    align-items: center;
+  }
+
+  .videoControls > span {
+    margin-inline: 8px;
+    height: 24px;
+  }
+
+  .videoControls > span:first-child {
+    grid-column: 1 / -1;
+    height: 6px;
+  }
+
+  .videoControls > span:nth-child(4) {
+    max-width: 4rem;
+    height: 12px;
+  }
+
+  .loading .captions {
+    height: 50px;
+  }
+}
+
+@media (max-width: 359px) {
+  .videoControls { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .videoControls > span:first-child { grid-column: 1 / 6; }
+  .videoControls > span:nth-child(4) { grid-area: 1 / 6; }
+}
+
+@media (max-width: 560px) {
+  .loading :global(.media-loading-audio-controls) {
+    row-gap: 6px;
+  }
+
+  .loading .captions {
+    width: 100%;
+  }
+}

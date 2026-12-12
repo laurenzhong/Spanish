@@ -10,6 +10,16 @@ vi.mock("next/navigation", () => ({ useParams: () => route }));
 afterEach(cleanup);
 
 describe("media detail loading", () => {
+  it.each(["podcast.episode42", "video.episode42"])("reserves the shared metadata, status and caption toolbar for %s", (stableKey) => {
+    route.stableKey = stableKey;
+    const { container } = render(<MediaDetailLoading />);
+    expect(container.querySelector(".media-detail__header .media-detail__meta")).toBeInTheDocument();
+    expect(container.querySelector(".media-learning-workbench__main > .media-player-tools")).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector(".media-player-status, [role=status], [role=alert]")).toBeNull();
+    expect(container.querySelector(".media-learning-workbench__transcript > header .caption-mode")).toBeInTheDocument();
+    expect(container.querySelector("button, input, video, audio, [tabindex]")).toBeNull();
+  });
+
   it("uses the compact stacked podcast skeleton without a duplicate current segment", () => {
     route.stableKey = "podcast.episode42";
     const { container } = render(<MediaDetailLoading />);
@@ -25,7 +35,9 @@ describe("media detail loading", () => {
     const { container } = render(<MediaDetailLoading />);
     expect(container.querySelector(".media-learning-workbench")).not.toHaveClass("media-learning-workbench--podcast");
     expect(container.querySelector(".media-detail__player--loading")).toBeInTheDocument();
+    expect(container.querySelector(".media-detail__player--loading .media-loading-video-controls")).toBeInTheDocument();
     expect(container.querySelector(".media-current-segment")).toBeInTheDocument();
+    expect(container.querySelector(".media-current-segment--loading .media-current-segment__translation")).toBeInTheDocument();
   });
 
   it("wraps the data half in a Suspense boundary whose fallback is the same detail skeleton", async () => {

@@ -8,13 +8,8 @@ import { ARTICLE_PAGE_SIZE } from "./shelf-constants";
  * It deliberately reuses the shelf's own class names for every box that has
  * geometry (`.read-library`, `.read-library__toolbar`, `.read-search__field`,
  * `.read-article-list`, `.read-article-row` and its cells) instead of drawing
- * its own mock. The stylesheet therefore decides the sizes, and the skeleton
- * cannot drift away from the page the way a hand-measured placeholder does:
- * same toolbar columns, same row grid, same breakpoint behaviour (the article
- * type column disappears under 520px because the real row does the same).
- *
- * Only the pulsing fills are defined by `.read-shelf-skeleton__*`; a change to
- * the shelf's structure must show up here too, which is the point.
+ * its own mock. The source, author and reading level wrap independently in
+ * the same flex container as the article metadata.
  *
  * It is a client component on purpose. As a server component React serialised
  * this ~170-node tree into the flight payload of every `/read` response
@@ -45,13 +40,20 @@ export function ReadShelfSkeleton({ rows = ARTICLE_PAGE_SIZE }: Readonly<{ rows?
               <div className="read-article-row__type"><i /></div>
               <div className="read-article-row__body">
                 <div className="read-article-row__heading">
-                  <span className="read-shelf-skeleton__line read-shelf-skeleton__line--meta" />
-                  <span className="read-shelf-skeleton__line read-shelf-skeleton__line--state" />
+                  <div className="read-article-row__meta">
+                    <i className="read-shelf-skeleton__line read-shelf-skeleton__line--meta" />
+                    <i className="read-shelf-skeleton__line read-shelf-skeleton__line--meta" />
+                    <i className="read-shelf-skeleton__line read-shelf-skeleton__line--meta" />
+                  </div>
+                  <span className="read-article-row__state"><i className="read-shelf-skeleton__line read-shelf-skeleton__line--state" /></span>
                 </div>
                 <h3><span className="read-shelf-skeleton__line read-shelf-skeleton__line--title" /></h3>
                 <div className="read-article-row__rule" aria-hidden="true"><span /></div>
                 <div className="read-article-row__footer">
-                  <span className="read-shelf-skeleton__line read-shelf-skeleton__line--topic" />
+                  <div className="read-article-row__topics">
+                    <span className="read-shelf-skeleton__line read-shelf-skeleton__line--topic" />
+                    <span className="read-shelf-skeleton__line read-shelf-skeleton__line--topic" />
+                  </div>
                 </div>
               </div>
               <span className="read-article-row__save"><span className="read-shelf-skeleton__dot" /></span>
