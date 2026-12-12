@@ -74,6 +74,37 @@ describe("ChatThread persistence status", () => {
     ]);
   });
 
+  it("can repeat a search after an error and ignores late results after clearing", async () => {
+    const pending = Promise.withResolvers<Response>();
+    let searches = 0;
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      if (String(input) !== "/api/v1/conversations/search?q=caf%C3%A9") return new Response("{}", { status: 404 });
+      searches += 1;
+      if (searches === 1) return new Response("{}", { status: 503 });
+      if (searches === 2) return pending.promise;
+      return Response.json({ data: { results: [] } });
+    });
+    render(<ChatThread characterKey="lucia" characterName="Lucía Martín" characterVersion={3} initialMessages={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "更多对话操作" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "搜索消息" }));
+    const textbox = screen.getByRole("searchbox", { name: "搜索对话" });
+    const submit = screen.getByRole("button", { name: "提交对话搜索" });
+    fireEvent.change(textbox, { target: { value: "café" } });
+    fireEvent.click(submit);
+    expect(await screen.findByText("暂时无法搜索聊天记录。")).toBeVisible();
+    fireEvent.click(submit);
+    expect(searches).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "清空对话搜索" }));
+    fireEvent.change(textbox, { target: { value: "café" } });
+    fireEvent.click(submit);
+    expect(await screen.findByText("没有找到匹配的消息。")).toBeVisible();
+    await act(async () => pending.resolve(Response.json({ data: { results: [
+      { messageId: "old", characterKey: "lucia", characterName: "Lucía Martín", role: "character", snippet: "stale", createdAt: "2026-11-04" },
+    ] } })));
+    expect(screen.queryByText("stale")).not.toBeInTheDocument();
+    expect(screen.getByText("没有找到匹配的消息。")).toBeVisible();
+  });
+
   it("opens the assistant from the header menu and returns focus to the trigger on close", async () => {
     const user = userEvent.setup();
     render(<ChatThread characterKey="lucia" characterName="Lucía Martín" roleLabel="熟悉的朋友" characterVersion={1} initialMessages={[]} />);

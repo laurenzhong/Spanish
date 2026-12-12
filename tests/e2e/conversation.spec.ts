@@ -116,7 +116,8 @@ test("offers retry when the stream fails before the first character event", asyn
 
 test("can stop before the first character event and retry the same user message", async ({ page }) => {
   await authenticate(page);
-  let attempts = 0;
+  const attempts: Array<{ generationId: string; clientMessageId: string; characterVersion: number }> = [];
+  const firstRequest = Promise.withResolvers<void>();
   await page.route("**/api/v1/conversations/lucia", async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { characterKey: "lucia", messages: [] } }) });
@@ -125,17 +126,18 @@ test("can stop before the first character event and retry the same user message"
     await route.continue();
   });
   await page.route("**/api/v1/conversations/lucia/stream", async (route) => {
-    attempts += 1;
-    const body = route.request().postDataJSON() as { generationId: string };
-    if (attempts === 1) {
-      await new Promise(() => {});
+    const body = route.request().postDataJSON() as (typeof attempts)[number];
+    attempts.push(body);
+    if (attempts.length === 1) {
+      await firstRequest.promise;
+      await route.abort("aborted");
       return;
     }
     await route.fulfill({
       status: 200,
       contentType: "application/x-ndjson",
       body: [
-        JSON.stringify({ type: "meta", protocolVersion: "v1", characterKey: "lucia", characterVersion: 1, generationId: body.generationId, messageId: "stopped-message" }),
+        JSON.stringify({ type: "meta", protocolVersion: "v1", characterKey: "lucia", characterVersion: body.characterVersion, generationId: body.generationId, messageId: "stopped-message" }),
         JSON.stringify({ type: "delta", generationId: body.generationId, messageId: "stopped-message", text: "Seguimos hablando." }),
         JSON.stringify({ type: "done", generationId: body.generationId, messageId: "stopped-message" }),
       ].join("\n") + "\n",
@@ -145,11 +147,22 @@ test("can stop before the first character event and retry the same user message"
   await page.goto("/chat/lucia");
   await page.getByRole("textbox", { name: "写下你想对 Lucía 说的话" }).fill("Hola, Lucía");
   await page.getByRole("button", { name: "发送消息" }).click();
-  await page.getByRole("button", { name: "停止回复" }).click();
-  await expect(page.locator('[data-status="cancelled"]')).toBeVisible();
+  // Stop in flight, not during the composer debounce before any request exists.
+  try {
+    await expect.poll(() => attempts.length).toBe(1);
+    await expect(page.locator(".conversation-message--character")).toHaveCount(0);
+    await page.getByRole("button", { name: "停止回复" }).click();
+    await expect(page.locator('[data-status="cancelled"]')).toBeVisible();
+  } finally {
+    firstRequest.resolve();
+  }
   await page.getByRole("button", { name: "重新发送" }).click();
   await expect(page.locator('[data-status="completed"]')).toBeVisible();
   await expect(page.locator(".conversation-message--user")).toHaveCount(1);
+  await expect(page.locator('.conversation-message--character[data-complete="true"] .conversation-message__bubble')).toHaveText("Seguimos hablando.");
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]!.clientMessageId).toBe(attempts[0]!.clientMessageId);
+  expect(attempts[1]!.generationId).not.toBe(attempts[0]!.generationId);
 });
 
 test("keeps the page height stable while the message history grows", async ({ page }) => {
@@ -502,7 +515,7 @@ test("searches conversation history and opens the matching message", async ({ pa
     });
   });
 
-  await page.goto("/chat");
+  await page.goto("/chat/lucia");
   await page.getByRole("button", { name: "更多对话操作" }).click();
   await page.getByRole("menuitem", { name: "搜索消息" }).click();
   await page.getByRole("searchbox", { name: "搜索对话" }).fill("café");
@@ -513,13 +526,22 @@ test("searches conversation history and opens the matching message", async ({ pa
   await expect(page.locator(`[data-message-id="${messageId}"]`)).toHaveAttribute("data-highlighted", "true");
 });
 
-test("renders the selected character identity for Mateo and Inés", async ({ page }) => {
+test("identifies Mateo and Inés as unpublished without opening draft conversations", async ({ page }) => {
   await authenticate(page);
+  const draftRequests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/^\/api\/v1\/conversations\/(mateo|ines)(?:\/|$)/u.test(path)) draftRequests.push(path);
+  });
   for (const character of [{ key: "mateo", name: "Mateo Ruiz" }, { key: "ines", name: "Inés García" }]) {
     await page.goto(`/chat/${character.key}`);
-    await expect(page.getByRole("heading", { name: character.name })).toBeVisible();
-    await expect(page.getByRole("textbox", { name: `写下你想对 ${character.name} 说的话` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "角色尚未开放", exact: true })).toBeVisible();
+    await expect(page.getByText(character.name + " 的人物包和发布审核还在准备中。当前只能查看已发布角色。", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("conversation-thread")).toHaveCount(0);
+    await expect(page.getByRole("textbox")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "发送消息" })).toHaveCount(0);
   }
+  expect(draftRequests).toEqual([]);
 });
 
 test("opens sent-message actions and marks a withdrawn message without memory text", async ({ page }) => {

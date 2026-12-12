@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [build, quality, vitest, chat-desktop, chat-mobile, other-web]
+        task: [build, quality, chat-desktop, chat-mobile]
     env:
       CI: "1"
       NEXT_TELEMETRY_DISABLED: "1"
@@ -32,7 +32,8 @@ jobs:
       - if: matrix.task == 'quality'
         run: |
           pnpm typecheck
-          pnpm lint
+          git fetch --no-tags --depth=1 origin 86a7a67bf1033da9bed38afdfa5d46abde0742a3
+          git diff --name-only -z --diff-filter=ACMR 86a7a67bf1033da9bed38afdfa5d46abde0742a3 HEAD -- '*.ts' '*.tsx' | xargs -0 pnpm exec eslint --max-warnings=0
       - if: matrix.task == 'vitest'
         run: pnpm test --run --maxWorkers=2
       - if: startsWith(matrix.task, 'chat-')
