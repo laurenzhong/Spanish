@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+
+import { configuredConversationProvider } from "@/src/modules/providers/conversation/configured-conversation";
 
 import {
   ConversationProviderError,
@@ -37,6 +39,62 @@ function response(body: unknown, status = 200, headers: HeadersInit = { "x-reque
 }
 
 describe("OpenAIConversationProvider", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("scopes the Lucía override and uses the dedicated key only on the official service", async () => {
+    vi.stubEnv("LUCIA_CONVERSATION_PROVIDER", "deepseek");
+    vi.stubEnv("CONVERSATION_PROVIDER", "openai");
+    vi.stubEnv("OPENAI_API_ENDPOINT", "https://other.example/v1/responses");
+    vi.stubEnv("OPENAI_API_KEY", "other-key");
+    vi.stubEnv("DEEPSEEK_API_KEY", "dedicated");
+    const fetch = vi.fn<(url: RequestInfo | URL, init?: RequestInit) => Promise<Response>>().mockResolvedValue(response({
+      choices: [{ finish_reason: "stop", message: { content: "¿Qué tal?", reasoning_content: "hidden" } }],
+    }));
+    vi.stubGlobal("fetch", fetch);
+    const selected = configuredConversationProvider("lucia");
+    expect(configuredConversationProvider("mateo")?.name).toBe("openai");
+    await expect(selected?.provider.generate(input)).resolves.toMatchObject({
+      text: "¿Qué tal?", provider: "deepseek", modelVersion: "deepseek-flash",
+    });
+    const [url, request] = fetch.mock.calls[0]!;
+    expect(url).toBe("https://api.deepseek.com/v1/chat/completions");
+    expect(request?.redirect).toBe("error");
+    expect(request?.headers).toMatchObject({ authorization: "Bearer dedicated" });
+    expect(JSON.parse(String(request?.body))).toMatchObject({
+      model: "deepseek-flash", reasoning_effort: "high", stream: false, max_tokens: 4896,
+      messages: [{ role: "system" }, { role: "user" }],
+    });
+  });
+
+  it.each(["", "https://api.openai.com/v1/responses", "https://api.deepseek.com.invalid/v1", "https://api.deepseek.com@other.test/v1", "http://api.deepseek.com/v1"])(
+    "refuses an unpaired legacy credential and cross-provider fallback for %s", (endpoint) => {
+      vi.stubEnv("LUCIA_CONVERSATION_PROVIDER", "deepseek");
+      vi.stubEnv("OPENAI_API_KEY", "other-key");
+      vi.stubEnv("DEEPSEEK_API_KEY", "");
+      vi.stubEnv("MINIMAX_API_KEY", "other-key");
+      vi.stubEnv("OPENAI_API_ENDPOINT", endpoint);
+      expect(configuredConversationProvider("lucia")).toBeUndefined();
+    },
+  );
+
+  it("keeps explicitly paired legacy DeepSeek credentials and rejects incomplete text", async () => {
+    vi.stubEnv("CONVERSATION_PROVIDER", "deepseek");
+    vi.stubEnv("OPENAI_API_ENDPOINT", "https://api.deepseek.com/v1/");
+    vi.stubEnv("OPENAI_API_KEY", "legacy-key");
+    vi.stubEnv("OPENAI_CONVERSATION_MODEL", "deepseek-flash");
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+    const fetch = vi.fn<(url: RequestInfo | URL, init?: RequestInit) => Promise<Response>>().mockResolvedValue(response({
+      choices: [{ finish_reason: "length", message: { content: "incomplete" } }],
+    }));
+    vi.stubGlobal("fetch", fetch);
+    const selected = configuredConversationProvider("lucia");
+    await expect(selected?.provider.generate(input)).rejects.toMatchObject({ code: "provider-response-invalid" });
+    expect(fetch.mock.calls[0]?.[1]?.headers).toMatchObject({ authorization: "Bearer legacy-key" });
+  });
+
   it("keeps proactive morning guidance in Spanish and forbids copying English from the instructions", async () => {
     let body: Record<string, unknown> = {};
     const provider = new OpenAIConversationProvider({
@@ -99,7 +157,9 @@ describe("OpenAIConversationProvider", () => {
     const sent = JSON.parse(body.input as string);
     expect(sent.userMessage).toBe(latest);
     expect(sent.recentMessages).toEqual(history);
-    expect(sent.character).toEqual(character);
+    // A work update does not invite a return to the character's hobbies.
+    expect(sent.character).toEqual({ ...character, topics: [] });
+    expect(character.topics).toEqual(["fotografía urbana", "Madrid"]);
     expect(sent.openCommitments).toEqual(input.openCommitments);
   });
 

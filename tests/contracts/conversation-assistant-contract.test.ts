@@ -65,6 +65,7 @@ describe("conversation assistant public contract", () => {
     const output = { apiVersion: "v1", data };
     const validResponses = [
       output,
+      { ...output, data: { ...data, intent: "structure", structure: [{ ...data.structure[0], fragment: "a".repeat(2_000) }] } },
       { apiVersion: "v1", data: { ...data, correctedSentence: "Estoy cansado." } },
       { apiVersion: "v1", data: { ...data, correctedSentence: "" } },
       { apiVersion: "v1", data: { ...data, suggestions: [], corrections: [], structure: [] } },
@@ -81,6 +82,7 @@ describe("conversation assistant public contract", () => {
       { ...output, data: { ...data, answer: "   " } },
       { ...output, data: { ...data, answer: "x".repeat(4_001) } },
       { ...output, data: { ...data, intent: "chat" } },
+      { ...output, data: { ...data, intent: "structure", structure: [{ ...data.structure[0], fragment: "a".repeat(2_001) }] } },
       { ...output, data: { ...data, correctedSentence: 5 } },
       { ...output, data: { ...data, correctedSentence: "x".repeat(2_001) } },
       { ...output, data: { ...data, suggestions: Array.from({ length: 4 }, () => ({ spanish: "Hola", chinese: "你好" })) } },

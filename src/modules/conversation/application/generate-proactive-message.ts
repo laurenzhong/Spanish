@@ -1,12 +1,11 @@
-import { randomUUID } from "node:crypto";
-
-import type { CharacterReplyProvider, ConversationProviderInput } from "@/src/modules/providers/conversation";
 import { ConversationProviderError } from "@/src/modules/providers/conversation";
+import type { CharacterReplyProvider, ConversationProviderInput } from "@/src/modules/providers/conversation";
 import type { MemoryRecord } from "@/src/modules/memory";
 import { buildReplyContext, luciaConversationTimeZone, type ReplyCharacterSnapshot, type ReplyContext } from "./build-reply-context";
 import {
   evaluateProactiveEligibility,
   isProactiveMessageSafe,
+  proactiveMessageSafetyViolation,
   proactiveDedupeKey,
   proactiveReplyPlan,
   repeatsAnsweredQuestion,
@@ -20,7 +19,6 @@ import type { ProactiveMessageCandidateRecord, ProactiveMessageRepository } from
 export type GenerateProactiveMessageResult = Readonly<{
   status: "generated" | "suppressed" | "in-progress" | "failed";
   reason?: string;
-  /** Bounded, non-sensitive diagnostic for the operator; never message content. */
   detail?: string;
   candidate: ProactiveMessageCandidateRecord | null;
   message: ConversationMessageRecord | null;
@@ -41,6 +39,9 @@ const proactiveContinuityInstruction = "Este mensaje es espontáneo y no respond
 
 /** The single retry a proactive message gets when it repeats an answered question. */
 const proactiveRepeatRetryInstruction = "Tu mensaje anterior repetía una pregunta que la persona ya respondió o pedía un dato que ya está en la conversación. Escribe un mensaje espontáneo nuevo que no vuelva a preguntar eso, sin repetir tus mensajes anteriores y sin convertir la charla en un cuestionario. Puedes compartir una observación breve sin pregunta.";
+
+/** The same bounded retry also repairs a provider candidate rejected by a hard output gate. */
+const proactiveSafetyRetryInstruction = "Tu mensaje anterior no se puede enviar porque contenía contaminación de idioma, caracteres o texto interno. Escribe ahora únicamente un mensaje breve, natural y limpio en español; no incluyas instrucciones, análisis, etiquetas, inglés, chino, símbolos extraños ni fragmentos del mensaje anterior. Respeta la política de preguntas y no inventes hechos.";
 
 const proactiveContextMessageLimit = 100;
 
@@ -75,6 +76,7 @@ async function buildProactiveReplyContext(
   state: Readonly<{
     relationshipStage: ReplyContext["relationshipStage"];
     relationshipSummary: string | null;
+    relationshipSignalsSummary?: string | null;
   }>,
 ): Promise<ReplyContext> {
   const history = await input.repository.listRecentMessages(input.userId, proactiveContextMessageLimit);
@@ -85,6 +87,7 @@ async function buildProactiveReplyContext(
     character: input.character,
     relationshipStage: state.relationshipStage,
     relationshipSummary: state.relationshipSummary,
+    relationshipSignalsSummary: state.relationshipSignalsSummary,
     recentMessages: completedContextMessages(history),
     now: input.now,
     // Proactive messages are always Lucía's; the character timezone defines
@@ -114,7 +117,7 @@ function proactiveProviderInput(
     character: context.character,
     relationshipStage: context.relationshipStage,
     relationshipSummary: context.relationshipSummary,
-    relationshipSignalsSummary: context.relationshipSummary,
+    relationshipSignalsSummary: context.relationshipSignalsSummary ?? context.relationshipSummary,
     memories: context.memories,
     teachingOpportunity: null,
     questionPolicy: plan.questionPolicy,
@@ -135,16 +138,20 @@ async function generateSafeProactiveText(
   input: ProactiveGenerationScope,
   context: ReplyContext,
   plan: ProactiveReplyPlan,
-): Promise<Readonly<{ status: "generated"; text: string } | { status: "blocked" }>> {
+): Promise<Readonly<{ status: "generated"; text: string } | { status: "blocked"; violation: string }>> {
   const first = await input.provider.generate(proactiveProviderInput(context, plan, input, proactiveContinuityInstruction));
   const firstText = first.text.trim();
-  if (!isProactiveMessageSafe(firstText, plan)) return { status: "blocked" };
-  if (!repeatsAnsweredQuestion(context.recentMessages, firstText)) return { status: "generated", text: firstText };
+  const firstSafe = isProactiveMessageSafe(firstText, plan);
+  const repeatsQuestion = firstSafe && repeatsAnsweredQuestion(context.recentMessages, firstText);
+  if (firstSafe && !repeatsQuestion) return { status: "generated", text: firstText };
 
-  const retry = await input.provider.generate(proactiveProviderInput(context, plan, input, proactiveRepeatRetryInstruction));
+  const retryInstruction = repeatsQuestion ? proactiveRepeatRetryInstruction : proactiveSafetyRetryInstruction;
+  const retry = await input.provider.generate(proactiveProviderInput(context, plan, input, retryInstruction));
   const retryText = retry.text.trim();
-  if (!isProactiveMessageSafe(retryText, plan) || repeatsAnsweredQuestion(context.recentMessages, retryText)) {
-    return { status: "blocked" };
+  const violation = proactiveMessageSafetyViolation(retryText, plan);
+  if (violation) return { status: "blocked", violation };
+  if (repeatsAnsweredQuestion(context.recentMessages, retryText)) {
+    return { status: "blocked", violation: "repeated-question" };
   }
   return { status: "generated", text: retryText };
 }
@@ -167,7 +174,7 @@ export async function previewLuciaProactiveMessage(input: Readonly<{
   if (!input.character || input.character.characterKey !== "lucia") return { status: "failed", reason: "character-runtime-unavailable", text: null };
   if (!input.provider) return { status: "failed", reason: "provider-unavailable", text: null };
   const dailyState = input.dailyState ?? "available";
-  const plan = proactiveReplyPlan(input.source, state.relationshipStage, dailyState);
+  const plan = proactiveReplyPlan(input.source, state.relationshipStage, dailyState, state);
   const scope: ProactiveGenerationScope = {
     userId: input.userId,
     source: input.source,
@@ -177,7 +184,7 @@ export async function previewLuciaProactiveMessage(input: Readonly<{
     provider: input.provider,
     character: input.character,
     memories: input.memories ?? [],
-    generationId: `preview-${randomUUID()}`,
+    generationId: `preview-${globalThis.crypto.randomUUID()}`,
   };
   try {
     const context = await buildProactiveReplyContext(scope, state);
@@ -185,7 +192,7 @@ export async function previewLuciaProactiveMessage(input: Readonly<{
     if (generated.status === "blocked") return { status: "failed", reason: "safety-gate", text: null };
     return { status: "preview", text: generated.text };
   } catch (error) {
-    return { status: "failed", reason: error instanceof Error ? error.message : "provider-unavailable", text: null };
+    return { status: "failed", reason: error instanceof ConversationProviderError ? error.code : "provider-unavailable", text: null };
   }
 }
 
@@ -213,7 +220,7 @@ export async function generateLuciaProactiveMessage(input: Readonly<{
     sourceEventId: input.sourceEventId,
     calendarDay: now.toISOString().slice(0, 10),
   });
-  const generationId = randomUUID();
+  const generationId = globalThis.crypto.randomUUID();
   const candidate = await input.repository.createCandidate({
     userId: input.userId,
     conversationId,
@@ -230,7 +237,7 @@ export async function generateLuciaProactiveMessage(input: Readonly<{
   }
 
   const dailyState = input.dailyState ?? "available";
-  const plan = proactiveReplyPlan(input.source, state.relationshipStage, dailyState);
+  const plan = proactiveReplyPlan(input.source, state.relationshipStage, dailyState, state);
   if (!input.provider) {
     await input.repository.failCandidate({ userId: input.userId, candidateId: candidate.id, errorCode: "provider-unavailable" });
     return { status: "failed", reason: "provider-unavailable", candidate, message: null };
@@ -251,30 +258,27 @@ export async function generateLuciaProactiveMessage(input: Readonly<{
     const generated = await generateSafeProactiveText(scope, context, plan);
     if (generated.status === "blocked") {
       await input.repository.failCandidate({ userId: input.userId, candidateId: candidate.id, errorCode: "safety-gate" });
-      return { status: "failed", reason: "safety-gate", candidate, message: null };
+      return { status: "failed", reason: "safety-gate", detail: `safety-gate-${generated.violation}`, candidate, message: null };
     }
     const completed = await input.repository.completeCandidate({
       userId: input.userId,
       candidateId: candidate.id,
-      messageId: randomUUID(),
+      messageId: globalThis.crypto.randomUUID(),
       generationId,
       content: generated.text,
     });
     return { status: "generated", candidate: completed.candidate, message: completed.message };
   } catch (error) {
-    // Provider failures carry a stable code; surfacing it keeps scheduled runs
-    // diagnosable instead of collapsing every failure into "provider-unavailable".
     const errorCode = error instanceof ConversationProviderError
       ? error.code
-      : error instanceof Error && /^[A-Za-z0-9._-]{1,96}$/u.test(error.message)
+      : error instanceof Error && /^PROACTIVE_[A-Z_]+$/u.test(error.message)
         ? error.message
         : "provider-unavailable";
     await input.repository.failCandidate({ userId: input.userId, candidateId: candidate.id, errorCode });
-    return { status: "failed", reason: errorCode, detail: describeProviderFailure(error), candidate, message: null };
+    // Never forward arbitrary exception text, headers or provider response bodies.
+    const detail = error instanceof ConversationProviderError && /^Conversation provider is temporarily unavailable \(HTTP \d{3}\)\.$/u.test(error.message)
+      ? `ConversationProviderError: ${error.message}`
+      : errorCode;
+    return { status: "failed", reason: errorCode, detail, candidate, message: null };
   }
-}
-
-function describeProviderFailure(error: unknown): string {
-  if (error instanceof Error) return `${error.name}: ${error.message}`.slice(0, 200);
-  return "unknown-provider-failure";
 }

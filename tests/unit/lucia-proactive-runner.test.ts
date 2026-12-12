@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { ConversationProviderInput } from "@/src/modules/providers/conversation";
 
 import {
   formatNaturalDate,
+  runProactiveSlot,
+  proactiveResultReason,
   getDueLuciaProactiveSlots,
   getLuciaProactiveSlots,
   parseLuciaProactiveUserIds,
@@ -29,6 +32,30 @@ describe("Lucía proactive daily runner", () => {
     expect(slots).toEqual(getLuciaProactiveSlots("00000000-0000-4000-8000-000000000001", "2026-09-24"));
     expect(slots.map((slot) => slot.sourceEventId)).toEqual(["2026-09-24:slot-1", "2026-09-24:slot-2", "2026-09-24:slot-3"]);
     expect(getDueLuciaProactiveSlots({ userId: "00000000-0000-4000-8000-000000000001", now: new Date("2026-09-24T08:00:00.000Z") }).length).toBe(1);
+  });
+
+  it("bounds provider calls across transport retries and internal safety rewrites", async () => {
+    const generate = vi.fn();
+    const failed = { status: "failed", reason: "provider-unavailable", candidate: null, message: null } as const;
+    const retry = vi.fn(async () => failed);
+    await runProactiveSlot({ generate }, retry);
+    expect(retry).toHaveBeenCalledTimes(3);
+    const input = {} as ConversationProviderInput;
+    await runProactiveSlot({ generate }, async (bounded) => {
+      await bounded.generate(input);
+      if (generate.mock.calls.length === 1) await bounded.generate(input);
+      return failed;
+    });
+    expect(generate).toHaveBeenCalledTimes(3);
+    const blocked = vi.fn(async () => ({ ...failed, reason: "safety-gate" }));
+    await runProactiveSlot({ generate }, blocked);
+    expect(blocked).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports safety classifications without including generated text or exception details", () => {
+    expect(proactiveResultReason({ reason: "safety-gate", detail: "safety-gate-english-fragment" })).toBe("safety-gate-english-fragment");
+    expect(proactiveResultReason({ reason: "safety-gate", detail: "safety-gate-english-fragment: private" })).toBe("safety-gate");
+    expect(proactiveResultReason({ reason: "provider-unavailable", detail: "internal text" })).toBe("provider-unavailable");
   });
 
   it("disables postgres.js's internal type fetch without disturbing the connection parameters", () => {

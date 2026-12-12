@@ -237,7 +237,11 @@ describe("natural conversation bubbles and follow-ups", () => {
     mount(); send("Hola.");
     await waitFor(() => expect(requests).toHaveLength(1));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Otra idea" } });
-    fireEvent.click(screen.getByRole("button", { name: "停止回复" }));
+    expect(screen.getByRole("button", { name: "发送消息" })).toBeEnabled();
+    expect(streams[0]!.cancel).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "更多对话操作" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "停止回复" }));
+    expect(screen.getByRole("textbox")).toHaveValue("Otra idea");
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 180)); });
     expect(requests).toHaveLength(1);
     expect(streams[0]!.cancel).toHaveBeenCalled();

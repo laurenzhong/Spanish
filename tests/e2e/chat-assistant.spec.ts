@@ -2,11 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { installReadAloud } from "./fixtures/read-aloud";
 
-// The released character revision is read from the authored source without an
-// ESM JSON import: this package is `type: module`, and the Playwright loader
-// (Node 24) rejects JSON modules that lack an import attribute. The existing
-// chat-expression-assist.spec.ts still imports the catalog module directly and
-// currently fails to load for that reason before any test runs.
+// Read the character version without pulling the runtime catalog into the browser fixture.
 const luciaBible = JSON.parse(readFileSync(new URL("../../content/characters/lucia.json", import.meta.url), "utf8")) as {
   version: number;
 };
@@ -155,5 +151,28 @@ test("keeps the transcript during a reopen and closes on Escape without sending"
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button", { name: "更多对话操作", exact: true })).toBeFocused();
   expect(assistantRequests).toHaveLength(1);
+  expect(streams).toHaveLength(0);
+});
+
+test("sends only the assistant question on Enter and leaves the chat draft intact", async ({ page, baseURL }) => {
+  const { streams, assistantRequests } = await authenticate(page, baseURL!);
+  await page.goto("/chat/lucia");
+  const composer = page.getByRole("textbox", { name: "写下你想对 Lucía 说的话", exact: true });
+  await composer.fill("Me encantaría.");
+  await page.getByRole("button", { name: "更多对话操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "AI 助手", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Lucía Martín 的 AI 助手", exact: true });
+  const note = dialog.getByRole("textbox", { name: "向 AI 助手提问", exact: true });
+  await note.fill("Me encantaría.");
+  await note.press("Shift+Enter");
+  await note.pressSequentially("¿Es cortés?");
+  await expect(note).toHaveValue("Me encantaría.\n¿Es cortés?");
+  expect(assistantRequests).toHaveLength(0);
+  await note.press("Enter");
+  await expect(dialog.getByText(answer, { exact: true })).toBeVisible();
+  await expect(note).toHaveValue("");
+  expect(assistantRequests).toHaveLength(1);
+  expect(assistantRequests[0]).toMatchObject({ intent: "question", question: "Me encantaría.\n¿Es cortés?" });
+  await expect(composer).toHaveValue("Me encantaría.");
   expect(streams).toHaveLength(0);
 });

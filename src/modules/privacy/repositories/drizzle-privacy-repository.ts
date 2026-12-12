@@ -1,6 +1,9 @@
 import { and, asc, count, eq, inArray, isNull, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
+import { RELATIONSHIP_RULE_VERSION } from "@/src/modules/character-network/domain/relationship-state";
+import { readRelationshipConversationContext } from "@/src/modules/character-network/repositories/relationship-context";
+import { deleteRelationshipHeads } from "@/src/modules/character-network/repositories/relationship-source-invalidation";
 import * as schema from "@/src/shared/db/schema";
 
 import type {
@@ -19,10 +22,60 @@ export function createDrizzlePrivacyRepository<
   TResult extends PgQueryResultHKT,
 >(database: PrivacyDatabase<TResult>): PrivacyRepository {
   return {
-    async transaction(work) {
-      return database.transaction((transaction) =>
-        work(createDrizzlePrivacyRepository(transaction)),
+    async transaction(work, options) {
+      return database.transaction(
+        (transaction) => work(createDrizzlePrivacyRepository(transaction)),
+        options?.readOnly ? { isolationLevel: "repeatable read", accessMode: "read only" } : undefined,
       );
+    },
+
+    async readLuciaRelationship(userId) {
+      const [identity] = await database.select({ id: schema.characterIdentities.id })
+        .from(schema.characterIdentities).where(eq(schema.characterIdentities.stableKey, "lucia"));
+      if (!identity) return null;
+      const identityId = identity.id;
+      // The shared reader also checks the catalog before querying a pre-0056 database.
+      const context = await readRelationshipConversationContext(database, { userId, identityId });
+      if (!context) return null;
+
+      const { relationshipHeads: heads, relationshipEvents: events, relationshipBoundaries: boundaries,
+        relationshipEventSources: sources, messages } = schema;
+      const [head] = await database.select({ id: heads.id, revision: heads.controlRevision }).from(heads)
+        .where(and(eq(heads.userId, userId), eq(heads.identityId, identityId)));
+      if (!head) return null;
+
+      // Never export the text, private memory, internal payload, pending candidates
+      // or topic/nickname target. A reference must still belong to this account and
+      // character even when a stale source link points to a different message.
+      const limit = 100;
+      const controls = await database.select({ scope: boundaries.scope, status: boundaries.status })
+        .from(boundaries)
+        .where(and(eq(boundaries.headId, head.id), eq(boundaries.userId, userId), eq(boundaries.identityId, identityId)))
+        .orderBy(asc(boundaries.revision), asc(boundaries.id)).limit(limit + 1);
+      const evidence = await database.select({
+        kind: events.eventKind,
+        sequence: events.sequence,
+        certainty: events.certainty,
+        sourceMessageIds: sql<string[]>`json_agg(${messages.id} order by ${sources.position})`,
+      }).from(events)
+        .innerJoin(sources, eq(sources.eventId, events.id))
+        .innerJoin(messages, eq(messages.id, sources.messageId))
+        .where(and(
+          eq(events.headId, head.id), eq(events.userId, userId), eq(events.identityId, identityId),
+          eq(sources.tombstoned, false), isNull(sources.sourceDeletedAt),
+          eq(messages.userId, userId), eq(messages.identityId, identityId), eq(messages.status, "completed"),
+        ))
+        .groupBy(events.id).orderBy(asc(events.sequence)).limit(limit + 1);
+
+      return {
+        schemaVersion: 1,
+        ruleVersion: RELATIONSHIP_RULE_VERSION,
+        familiarity: context.relationshipStage,
+        boundaryRevision: head.revision,
+        boundaries: controls.slice(0, limit),
+        evidence: evidence.slice(0, limit),
+        truncated: evidence.length > limit || controls.length > limit,
+      };
     },
 
     async deleteAccountData(userId) {
@@ -140,6 +193,7 @@ export function createDrizzlePrivacyRepository<
         .where(eq(schema.evidenceEvents.userId, userId))
         .returning({ id: schema.evidenceEvents.id });
 
+      await deleteRelationshipHeads(database, { userId });
       const deletedProfile = await database
         .delete(schema.profiles)
         .where(eq(schema.profiles.id, userId))
@@ -209,6 +263,7 @@ export function createDrizzlePrivacyRepository<
         ))
         .returning({ id: schema.relationshipMemories.id });
 
+      await deleteRelationshipHeads(database, { userId, identityId: identity.id });
       let messages: { id: string }[] = [];
       if (conversationIds.length > 0) {
         messages = await database

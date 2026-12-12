@@ -18,30 +18,43 @@ export function ConversationSearch({ compact = false, autoFocus = false, onDismi
   onDismiss?: () => void;
 }>) {
   const [value, setValue] = useState("");
-  const [submittedQuery, setSubmittedQuery] = useState("");
+  const [submission, setSubmission] = useState<{ query: string } | null>(null);
   const [results, setResults] = useState<readonly SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSubmittedQuery(value), 350);
-    return () => window.clearTimeout(timer);
-  }, [value]);
+  function edit(next: string) {
+    setValue(next);
+    setSubmission(null);
+    setResults([]);
+    setError(false);
+    setLoading(false);
+  }
 
   useEffect(() => {
-    const query = submittedQuery.trim();
-    if (!query) {
-      return;
-    }
+    const query = value.trim();
+    if (!query || submission) return;
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      setSubmission({ query });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [value, submission]);
+
+  useEffect(() => {
+    if (!submission) return;
+    const { query } = submission;
     const controller = new AbortController();
     void fetch(`/api/v1/conversations/search?q=${encodeURIComponent(query)}`, { signal: controller.signal, cache: "no-store" })
       .then((response) => {
         if (!response.ok) throw new Error("SEARCH_FAILED");
         return response.json() as Promise<{ data?: { results?: SearchResult[] } }>;
       })
-      .then((payload) => setResults(payload.data?.results ?? []))
+      .then((payload) => {
+        if (!controller.signal.aborted) setResults(payload.data?.results ?? []);
+      })
       .catch((reason: unknown) => {
-        if (reason instanceof DOMException && reason.name === "AbortError") return;
+        if (controller.signal.aborted || (reason instanceof DOMException && reason.name === "AbortError")) return;
         setResults([]);
         setError(true);
       })
@@ -49,14 +62,16 @@ export function ConversationSearch({ compact = false, autoFocus = false, onDismi
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [submittedQuery]);
+  }, [submission]);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const query = value.trim();
+    if (!query || loading) return;
     setResults([]);
     setError(false);
-    setLoading(Boolean(value.trim()));
-    setSubmittedQuery(value);
+    setLoading(true);
+    setSubmission({ query });
   }
 
   return (
@@ -72,17 +87,17 @@ export function ConversationSearch({ compact = false, autoFocus = false, onDismi
               onDismiss();
             }
           }}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => edit(event.target.value)}
           placeholder="搜索对话"
           type="search"
           value={value}
         />
-        {value ? <button aria-label="清空对话搜索" className="conversation-search__clear" onClick={() => { setValue(""); setSubmittedQuery(""); setResults([]); setError(false); }} type="button">×</button> : null}
+        {value ? <button aria-label="清空对话搜索" className="conversation-search__clear" onClick={() => edit("")} type="button">×</button> : null}
         <button aria-label="提交对话搜索" className="conversation-search__submit" type="submit">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 5 5L19 8" /></svg>
         </button>
       </form>
-      {submittedQuery ? (
+      {submission ? (
         <div className="conversation-search__results" aria-live="polite">
           {loading ? <p className="conversation-search__state">正在搜索……</p> : null}
           {!loading && error ? <p className="conversation-search__state" role="alert">暂时无法搜索聊天记录。</p> : null}

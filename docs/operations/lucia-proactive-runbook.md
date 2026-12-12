@@ -1,4 +1,12 @@
-# Lucía 定时任务：固定运行代码
+# Lucía 站内主动消息
+
+## 当前生产策略（CONV-RELEASE-001，2026-12-12）
+
+仅 main 可调度。运行时与 main 一起发布，历史固定版本见下文。工作流使用 content-production 环境的显式白名单和 Madrid 时区。保留连接超时处理，优先检查是否已完成首次用户回复、未回复静默期和联系边界。每个时间段包含安全改写在内最多三次供应商请求。成功执行可能是没有到期时段或命中抑制条件，需要分别看 generated、suppressed、failed。公开日志只显示计数、结果与原因分类，不显示用户和消息编号。
+
+站内消息与 Web 回复共用 LUCIA_CONVERSATION_PROVIDER、DEEPSEEK_API_KEY、DEEPSEEK_CONVERSATION_MODEL 和 DEEPSEEK_REASONING_EFFORT。回退时在 GitHub 的 content-production 和 Vercel 的 Production 中移除角色单独的选择器，确认旧的全局设置有效，再重新部署 Web。不得将账号标识或密钥写在仓库中。勿为排查手动触发真实白名单群发。
+
+## 历史记录 · 固定运行代码
 
 - 任务：`LUCIA-CI-001`
 - 日期：2026-10-14

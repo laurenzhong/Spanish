@@ -1,5 +1,7 @@
 import type { RelationshipStage, QuestionPolicy } from "./reply-plan";
 import { containsUnsupportedScript, englishFragment } from "./language-purity";
+import { hasProviderOutputContamination } from "./provider-output-integrity";
+import { hasRepeatedReplySentence } from "./language-purity";
 
 export const proactiveMessageSources = [
   "spontaneous_affection",
@@ -18,6 +20,9 @@ export type ProactiveEligibilityState = Readonly<{
   relationshipStatus: "active" | "inactive";
   relationshipStage: RelationshipStage;
   relationshipSummary: string | null;
+  relationshipSignalsSummary?: string | null;
+  userRomanticIntent?: "unspecified" | "open" | "confirmed" | "friends_only" | "paused";
+  characterProposal?: "none" | "interest_expressed" | "confirmation_pending" | "confirmed";
   proactiveEnabled: boolean;
   lastInteractionAt: Date | null;
   lastProactiveMessageAt: Date | null;
@@ -91,19 +96,28 @@ export type ProactiveReplyPlan = Readonly<{
   preferredLength: "one-line" | "short";
 }>;
 
+type ProactiveRelationshipTone = Readonly<{
+  userRomanticIntent?: ProactiveEligibilityState["userRomanticIntent"];
+  characterProposal?: ProactiveEligibilityState["characterProposal"];
+}>;
+
 export function proactiveReplyPlan(
   source: ProactiveMessageSource,
   relationshipStage: RelationshipStage,
   dailyState: ProactiveDailyState = "available",
+  relationship: ProactiveRelationshipTone = {},
 ): ProactiveReplyPlan {
   const mature = relationshipStage === "familiar" || relationshipStage === "close_friend";
+  const romanceRestricted = relationship.userRomanticIntent === "friends_only" || relationship.userRomanticIntent === "paused";
+  const romanceOpen = relationship.userRomanticIntent === "open" || relationship.userRomanticIntent === "confirmed";
+  const romanceConfirmed = relationship.userRomanticIntent === "confirmed" && relationship.characterProposal === "confirmed";
   const wakingAffection = source === "spontaneous_affection" && dailyState === "waking" && mature;
   if (source === "relationship_milestone") {
     return {
       source,
-      relationshipSignal: "affection",
-      interactionMode: "affectionate",
-      affectionIntensityCeiling: relationshipStage === "close_friend" ? 3 : 2,
+      relationshipSignal: romanceOpen && !romanceRestricted ? "affection" : "warmth",
+      interactionMode: romanceOpen && !romanceRestricted ? "affectionate" : "quiet",
+      affectionIntensityCeiling: romanceRestricted ? 0 : romanceConfirmed && relationshipStage === "close_friend" ? 3 : romanceOpen ? 2 : 1,
       questionPolicy: { maxSubstantiveQuestions: 0, allowReciprocalQuestion: false, maxQuestionPressure: "none" },
       preferredLength: "short",
     };
@@ -111,9 +125,9 @@ export function proactiveReplyPlan(
   if (source === "spontaneous_affection") {
     return {
       source,
-      relationshipSignal: mature ? "missing" : "warmth",
-      interactionMode: mature ? "affectionate" : "everyday",
-      affectionIntensityCeiling: mature ? 2 : 1,
+      relationshipSignal: romanceRestricted ? "warmth" : mature ? "missing" : "warmth",
+      interactionMode: romanceRestricted ? "everyday" : mature ? "affectionate" : "everyday",
+      affectionIntensityCeiling: romanceRestricted ? 1 : mature ? 2 : 1,
       questionPolicy: { maxSubstantiveQuestions: 0, allowReciprocalQuestion: false, maxQuestionPressure: "none" },
       preferredLength: wakingAffection ? "one-line" : "short",
     };
@@ -140,32 +154,54 @@ export function proactiveReplyPlan(
   };
 }
 
+export type ProactiveSafetyViolation =
+  | "empty-or-too-long"
+  | "contaminated-output"
+  | "repeated-sentence"
+  | "markdown"
+  | "unsupported-script"
+  | "english-fragment"
+  | "internal-vocabulary"
+  | "banned-cliche"
+  | "ai-self-reference"
+  | "question-policy"
+  | "quiet-too-long"
+  | "one-line-too-long";
+
 /** Hard checks for text generated for an already-qualified proactive message. */
-export function isProactiveMessageSafe(text: string, plan: ProactiveReplyPlan): boolean {
+export function proactiveMessageSafetyViolation(
+  text: string,
+  plan: ProactiveReplyPlan,
+): ProactiveSafetyViolation | null {
   const normalized = text
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/gu, "")
     .toLocaleLowerCase("es-ES")
     .trim();
-  if (!normalized || normalized.length > 480) return false;
-  if (/[*_`#<>]/u.test(text)) return false;
+  if (!normalized || normalized.length > 480) return "empty-or-too-long";
+  if (/[*_`#<>]/u.test(text)) return "markdown";
   // An unsolicited message has no user turn that could justify another
   // language, so it must be pure Spanish. A Spanish sentence carrying a stray
-  // Han character is the reported defect; the provider prompt alone did not
-  // prevent it. (This replaces main's `containsForeignScript` gate.)
-  if (containsUnsupportedScript(text)) return false;
+  // "随机" is the reported defect; the provider prompt alone did not prevent it.
+  if (containsUnsupportedScript(text)) return "unsupported-script";
   // English shares the Latin script with Spanish, so the check above cannot see
   // it. The reported 2026-10-23 message ("Acabo de Wake Up y foster me he
   // acordado de ti") mixed English words into an otherwise Spanish message.
-  if (englishFragment(text)) return false;
-  if (/\b(?:system prompt|memory permissions|provider details|evidence_events|mastery|confidence|app|usuario|sesion|sesión|eliges|seleccionas)\b/iu.test(normalized)) return false;
-  if (/\b(?:dejarte una sonrisa(?: pequena)?|solo queria saludarte)\b/iu.test(normalized)) return false;
-  if (/\b(?:soy|recuerda que soy)\b.{0,48}\b(?:ia|inteligencia artificial|personaje)\b/iu.test(normalized)) return false;
+  if (englishFragment(text)) return "english-fragment";
+  if (/\b(?:system prompt|memory permissions|provider details|evidence_events|mastery|confidence|app|usuario|sesion|sesión|eliges|seleccionas)\b/iu.test(normalized)) return "internal-vocabulary";
+  if (/\b(?:dejarte una sonrisa(?: pequena)?|solo queria saludarte)\b/iu.test(normalized)) return "banned-cliche";
+  if (/\b(?:soy|recuerda que soy)\b.{0,48}\b(?:ia|inteligencia artificial|personaje)\b/iu.test(normalized)) return "ai-self-reference";
+  if (hasProviderOutputContamination(text)) return "contaminated-output";
+  if (hasRepeatedReplySentence(text)) return "repeated-sentence";
   const questionCount = (text.match(/[¿?]/gu) ?? []).length;
-  if (questionCount > 2 || (questionCount > 0 && !plan.questionPolicy.allowReciprocalQuestion)) return false;
-  if (plan.interactionMode === "quiet" && normalized.length > 240) return false;
-  if (plan.preferredLength === "one-line" && (text.includes("\n") || text.length > 96)) return false;
-  return true;
+  if (questionCount > 2 || (questionCount > 0 && !plan.questionPolicy.allowReciprocalQuestion)) return "question-policy";
+  if (plan.interactionMode === "quiet" && normalized.length > 240) return "quiet-too-long";
+  if (plan.preferredLength === "one-line" && (text.includes("\n") || text.length > 96)) return "one-line-too-long";
+  return null;
+}
+
+export function isProactiveMessageSafe(text: string, plan: ProactiveReplyPlan): boolean {
+  return proactiveMessageSafetyViolation(text, plan) === null;
 }
 
 export function proactiveDedupeKey(input: Readonly<{

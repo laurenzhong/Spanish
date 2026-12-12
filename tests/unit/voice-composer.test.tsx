@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -42,6 +42,7 @@ describe("VoiceComposer", () => {
     render(<VoiceComposer onCancel={vi.fn()} onChange={onChange} onSubmit={vi.fn()} value="" />);
 
     expect(screen.getByRole("textbox")).toHaveAttribute("lang", "es");
+    expect(screen.getByRole("textbox")).toHaveAttribute("spellcheck", "false");
     expect(screen.getByRole("button", { name: "发送消息" })).toBeDisabled();
     await user.type(screen.getByRole("textbox"), "Hola");
     expect(onChange).toHaveBeenCalled();
@@ -55,6 +56,20 @@ describe("VoiceComposer", () => {
     // next to it.
     expect(screen.getByRole("button", { name: "停止回复" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "发送消息" })).not.toBeInTheDocument();
+  });
+
+  it("can send a follow-up from the same slot and leaves Chinese composition alone", () => {
+    const onSubmit = vi.fn();
+    const onCancel = vi.fn();
+    render(<VoiceComposer disabled onCancel={onCancel} onChange={vi.fn()} onSubmit={onSubmit} value="Una cosa más" />);
+
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", isComposing: true });
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter", keyCode: 229 });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "停止回复" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(onCancel).not.toHaveBeenCalled();
   });
 
   it("becomes honestly unavailable without showing a false stop action", () => {

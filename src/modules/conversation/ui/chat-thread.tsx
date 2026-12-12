@@ -10,13 +10,13 @@ import { createReadAloud } from "@/src/modules/providers/tts";
 import { speechCapabilityErrorCode } from "@/src/modules/providers/speech";
 
 import {
-  ConversationNdjsonParser,
   createConversationState,
   findRetryableUserMessage,
   transitionConversationState,
   type ConversationMessage,
   type ConversationState,
-} from "@/src/modules/conversation";
+} from "@/src/modules/conversation/domain/conversation-state";
+import { ConversationNdjsonParser } from "@/src/modules/conversation/domain/stream-protocol";
 import { VoiceComposer } from "./voice-composer";
 import { ConversationSearch } from "./conversation-search";
 import { ConversationAssistant } from "./conversation-assistant";
@@ -991,6 +991,9 @@ export function ChatThread({ characterKey, characterName, roleLabel = "主要好
         {showHeaderMenu ? <div ref={headerMenuRef} className="conversation-thread__header-menu" role="menu" aria-label="对话操作">
           <button type="button" role="menuitem" onClick={() => { setShowHeaderMenu(false); setShowSearch(false); setShowAssistant(true); }}>AI 助手</button>
           <button type="button" role="menuitem" onClick={() => { setShowHeaderMenu(false); setShowAssistant(false); setShowSearch(true); }}>搜索消息</button>
+          {state.status === "streaming" ? (
+            <button type="button" role="menuitem" onClick={() => { setShowHeaderMenu(false); cancel(); headerMenuTriggerRef.current?.focus(); }}>停止回复</button>
+          ) : null}
           <Link role="menuitem" href="/me#profile-relationships" onClick={() => setShowHeaderMenu(false)}>关系资料与清理</Link>
         </div> : null}
         {showSearch ? <div className="conversation-thread__search-panel">

@@ -25,10 +25,12 @@ import {
 import {
   createDrizzleIntroductionRepository,
   createDrizzleLuciaContactRepository,
+  extractRelationshipCandidates,
+  readLuciaRelationshipConversationContext,
   proposeIntroduction,
   type LuciaContactRecord,
 } from "@/src/modules/character-network";
-import { createMiniMaxConversationProvider, createOpenAIConversationProvider } from "@/src/modules/providers/conversation/server";
+import { configuredConversationProvider } from "@/src/modules/providers/conversation/configured-conversation";
 import { getCurrentUser, verifyRequestUser } from "@/src/shared/auth/server";
 import { getRequestUser } from "@/src/shared/auth/request-user";
 import { API_VERSION } from "@/src/shared/contracts/v1/api-contract";
@@ -109,6 +111,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
   let luciaContact: LuciaContactRecord | null = null;
   let relationshipStage: "new_contact" | "getting_to_know_you" | "familiar" | "close_friend" | undefined;
+  let relationshipSignalsSummary: string | null = null;
   if (database && characterId === "lucia") {
     try {
       luciaContact = await createDrizzleLuciaContactRepository(database).get(user.id);
@@ -116,6 +119,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
         return jsonError("CONTACT_REQUIRED", "Accept Lucia's friend request before starting this conversation.", 403);
       }
       relationshipStage = luciaContact.relationshipStage;
+      const relationshipContext = await readLuciaRelationshipConversationContext(database, user.id);
+      if (relationshipContext) {
+        relationshipStage = relationshipContext.relationshipStage;
+        relationshipSignalsSummary = relationshipContext.relationshipSignalsSummary;
+      }
     } catch {
       return jsonError("CONTACT_UNAVAILABLE", "Lucia's contact status is temporarily unavailable.", 503);
     }
@@ -179,6 +187,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       recentMessages,
       relationshipStage,
       relationshipSummary: luciaContact?.relationshipSummary,
+      relationshipSignalsSummary,
       now: new Date(),
       memoryRepository: readableMemoryRepository,
     });
@@ -193,17 +202,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       recentMessages,
       relationshipStage,
       relationshipSummary: luciaContact?.relationshipSummary,
+      relationshipSignalsSummary,
       now: new Date(),
     });
   }
-  const configuredProvider = process.env.CONVERSATION_PROVIDER?.trim().toLowerCase();
-  const useOpenAI = configuredProvider === "openai" && Boolean(process.env.OPENAI_API_KEY?.trim());
-  const useMiniMax = !useOpenAI && Boolean(process.env.MINIMAX_API_KEY?.trim());
-  const replyProvider = useOpenAI
-    ? createOpenAIConversationProvider()
-    : useMiniMax
-      ? createMiniMaxConversationProvider()
-      : undefined;
+  const configured = configuredConversationProvider(characterId);
+  const replyProvider = configured?.provider;
   if (!replyProvider && !isConversationStaticFallbackAllowed()) {
     if (repository?.cancelReplyGeneration && conversationId) await repository.cancelReplyGeneration({ userId: user.id, conversationId, generationId });
     return jsonError("CONVERSATION_UNAVAILABLE", "A conversation provider is not configured.", 503);
@@ -221,10 +225,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     messageId,
     replyContext,
     replyProvider,
-    providerName: useOpenAI ? "openai" : useMiniMax ? "minimax" : "deterministic-fake",
-    providerModelVersion: useOpenAI
-      ? (process.env.OPENAI_CONVERSATION_MODEL?.trim() || "gpt-5.6sol")
-      : "MiniMax-M3",
+    providerName: configured?.name ?? "deterministic-fake",
+    providerModelVersion: configured?.model,
     signal: transportAbort.signal,
   };
   const correlation = createCorrelationIds({ requestId, generationId });
@@ -268,7 +270,22 @@ export async function POST(request: NextRequest, context: RouteContext) {
           if (readerCancelled) break;
           if (event.type === "delta") assistantText += event.text;
           if (event.type === "done" && repository && conversationId && userMessageId) {
-            const assistantMessage = transportAbort.signal.aborted ? null : await repository.finishReplyGeneration?.({ userId: user.id, conversationId, generationId, content: assistantText, userMessageIds });
+            // Only Lucía participates in this relationship model. Current revisions
+            // allow friendship evidence and explicit boundaries, never romance.
+            const policy = runtimeCharacter.definition.policy;
+            const relationshipCandidates = characterId === "lucia" && policy.persistentMemory === "private"
+              ? claimedUserMessages.flatMap((message) =>
+                extractRelationshipCandidates({ text: message.content, userMessageId: message.id })
+                  .filter((candidate) => candidate.sourceRole === "user" && (policy.romanticSubtext || [
+                    "explicit_friend_boundary", "contact_stop", "voluntary_personal_anchor",
+                    "mutual_conversation_welcome", "user_continuity_return", "user_trust_or_value", "shared_positive_exchange",
+                  ].includes(candidate.kind))))
+              : [];
+            if (characterId === "lucia" && policy.persistentMemory === "private" && policy.romanticSubtext) {
+              relationshipCandidates.push(...extractRelationshipCandidates({ text: assistantText, messageId, role: "assistant" })
+                .filter((candidate) => candidate.sourceRole === "assistant"));
+            }
+            const assistantMessage = transportAbort.signal.aborted ? null : await repository.finishReplyGeneration?.({ userId: user.id, conversationId, generationId, content: assistantText, userMessageIds, relationshipCandidates });
             if (!assistantMessage) {
               controller.enqueue(encoder.encode(encodeConversationEvent({ type: "error", generationId, messageId, code: "stream-aborted", retryable: true })));
               break;

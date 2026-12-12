@@ -3,18 +3,26 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
+import Ajv2020 from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
 import { eq } from "drizzle-orm";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { GET } from "@/app/api/v1/me/characters/lucia/data/route";
 import {
   deleteAccountData,
   deleteLuciaData,
   createDrizzlePrivacyRepository,
+  exportLuciaRelationshipData,
   type StorageObjectDeleter,
 } from "@/src/modules/privacy";
 import * as schema from "@/src/shared/db/schema";
+
+const { getDatabase } = vi.hoisted(() => ({ getDatabase: vi.fn() }));
+vi.mock("@/src/shared/db/client", () => ({ getDatabase }));
 
 const userA = "00000000-0000-4000-0000-000000000091";
 const userB = "00000000-0000-4000-0000-000000000092";
@@ -223,10 +231,90 @@ describe("account data deletion", () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
+    getDatabase.mockReset();
     await client.close();
   });
 
+  async function addRelationshipData() {
+    await client.exec(await migration("0047_conversation_reply_sources.sql"));
+    await client.exec(await migration("0056_character_relationship_state.sql"));
+    const [head] = await database.insert(schema.relationshipHeads).values([
+      { userId: userA, identityId, controlRevision: 2 },
+      { userId: userB, identityId },
+    ]).returning();
+    const scope = { userId: userA, identityId, headId: head!.id };
+    const [event] = await database.insert(schema.relationshipEvents).values({
+      ...scope, sequence: 1, idempotencyKey: "event-1", eventKind: "explicit_friend_boundary",
+      certainty: "explicit", ruleVersion: "relationship-v1", payload: { privateNote: "private" },
+    }).returning();
+    await database.insert(schema.relationshipEventSources).values([
+      { eventId: event!.id, messageId: messageUserA, sourceRole: "user", position: 0 },
+      { eventId: event!.id, messageId: messageCharacterA, sourceRole: "character", position: 1, tombstoned: true },
+    ]);
+    await database.insert(schema.relationshipBoundaries).values({
+      ...scope, scope: "romance", target: "all", revision: 2, idempotencyKey: "boundary-1",
+    });
+    await database.insert(schema.relationshipPendingSources).values({ ...scope, receiptKey: "private-receipt" });
+  }
+
+  it("keeps a pre-0056 database readable and exports only live Lucía source metadata for the owner", async () => {
+    const repository = createDrizzlePrivacyRepository(database);
+    await expect(exportLuciaRelationshipData(repository, userA)).resolves.toEqual({ characterKey: "lucia", relationship: null });
+    await addRelationshipData();
+    vi.stubEnv("AUTH_E2E_ENABLED", "1");
+    vi.stubEnv("DATABASE_URL", "test-pglite");
+    getDatabase.mockReturnValue(database);
+    const request = new NextRequest("http://localhost/api/v1/me/characters/lucia/data?userId=" + userB);
+    request.cookies.set("spanish-e2e-user", userA);
+    const response = await GET(request);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const envelope = await response.json();
+    const validate = addFormats(new Ajv2020({ strict: true })).compile(
+      JSON.parse(await readFile("contracts/schemas/v1/lucia-relationship-export-response.schema.json", "utf8")),
+    );
+    expect(validate(envelope), JSON.stringify(validate.errors)).toBe(true);
+    const { data } = envelope;
+    expect(validate({ ...envelope, data: { ...data, relationship: { ...data.relationship, payload: "private" } } })).toBe(false);
+    expect(data.relationship).toMatchObject({
+      schemaVersion: 1, ruleVersion: "relationship-v1", boundaryRevision: 2, truncated: false,
+      boundaries: [{ scope: "romance", status: "active" }],
+      evidence: [{ kind: "explicit_friend_boundary", sequence: 1, certainty: "explicit", sourceMessageIds: [messageUserA] }],
+    });
+    expect(JSON.stringify(data)).not.toMatch(/private|Hola|Valencia|epoch|generationId|payload|headId/);
+    await expect(exportLuciaRelationshipData(repository, userB)).resolves.toMatchObject({
+      relationship: { evidence: [], boundaries: [] },
+    });
+    await client.exec(`set role authenticated; set request.jwt.claim.sub = '${userB}'`);
+    for (const table of ["relationship_events", "relationship_boundaries", "relationship_pending_sources", "relationship_event_sources"]) {
+      expect((await client.query(`select id from ${table}`)).rows).toHaveLength(0);
+    }
+    await expect(client.exec("delete from relationship_heads")).rejects.toThrow(/permission denied/);
+    await client.exec("reset role");
+    await database.update(schema.messages).set({ status: "withdrawn" }).where(eq(schema.messages.id, messageUserA));
+    await expect(exportLuciaRelationshipData(repository, userA)).resolves.toMatchObject({ relationship: { evidence: [] } });
+  });
+
+  it("cascades a Lucía reset through the relationship ledger while protecting the other owner", async () => {
+    await addRelationshipData();
+    const repository = createDrizzlePrivacyRepository(database);
+    await expect(database.transaction(async (tx) => {
+      await createDrizzlePrivacyRepository(tx).deleteCharacterData(userA, "lucia");
+      throw new Error("rollback-reset");
+    })).rejects.toThrow("rollback-reset");
+    await expect(database.select().from(schema.relationshipEvents)).resolves.toHaveLength(1);
+    await deleteLuciaData(repository, userA);
+    await deleteLuciaData(repository, userA);
+    expect(await database.select({ userId: schema.relationshipHeads.userId }).from(schema.relationshipHeads)).toEqual([{ userId: userB }]);
+    for (const table of [schema.relationshipEvents, schema.relationshipBoundaries, schema.relationshipPendingSources, schema.relationshipEventSources]) {
+      await expect(database.select().from(table)).resolves.toHaveLength(0);
+    }
+    await expect(exportLuciaRelationshipData(repository, userA)).resolves.toEqual({ characterKey: "lucia", relationship: null });
+  });
+
   it("deletes private facts, anonymizes provider calls, and records storage cleanup", async () => {
+    await addRelationshipData();
     const result = await deleteAccountData(
       createDrizzlePrivacyRepository(database),
       storageDeleter,
@@ -239,6 +327,8 @@ describe("account data deletion", () => {
       evidenceDeleted: 1,
       providerCallsAnonymized: 1,
     });
+    expect(await database.select({ userId: schema.relationshipHeads.userId }).from(schema.relationshipHeads)).toEqual([{ userId: userB }]);
+    await expect(database.select().from(schema.relationshipEvents)).resolves.toHaveLength(0);
     await expect(
       database.select().from(schema.profiles).where(eq(schema.profiles.id, userA)),
     ).resolves.toHaveLength(0);

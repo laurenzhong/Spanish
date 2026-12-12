@@ -1,3 +1,5 @@
+import type { RelationshipState } from "@/src/modules/character-network/domain/relationship-state";
+
 export type SavedAudioRecord = Readonly<{
   createdAt: Date;
   durationMs: number | null;
@@ -48,8 +50,24 @@ export type CharacterDataDeletionResult = Readonly<{
 
 export type StorageCleanupStatus = "completed" | "failed" | "pending";
 
+export type LuciaRelationshipExport = Readonly<{
+  schemaVersion: 1;
+  ruleVersion: string;
+  familiarity: RelationshipState["familiarity"];
+  boundaryRevision: number;
+  boundaries: readonly Readonly<{ scope: string; status: string }>[];
+  evidence: readonly Readonly<{
+    kind: string;
+    sequence: number;
+    certainty: string;
+    sourceMessageIds: readonly string[];
+  }>[];
+  truncated: boolean;
+}>;
+
 export type PrivacyRepository = Readonly<{
-  transaction<T>(work: (repository: PrivacyRepository) => Promise<T>): Promise<T>;
+  transaction<T>(work: (repository: PrivacyRepository) => Promise<T>, options?: { readOnly: true }): Promise<T>;
+  readLuciaRelationship(userId: string): Promise<LuciaRelationshipExport | null>;
   getAccountDataSummary(userId: string): Promise<AccountDataSummary>;
   deleteAccountData(userId: string): Promise<AccountDataDeletionResult>;
   deleteCharacterData(userId: string, characterKey: string): Promise<CharacterDataDeletionResult>;
