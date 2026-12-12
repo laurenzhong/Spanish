@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/v1/conversations/**/route.ts": {
+      "regions": [
+        "sin1"
+      ]
+    },
+    "app/api/v1/character-network/lucia-contact/route.ts": {
+      "regions": [
+        "sin1"
+      ]
+    },
+    "app/api/v1/me/characters/lucia/data/route.ts": {
+      "regions": [
+        "sin1"
+      ]
+    }
+  }
+}
