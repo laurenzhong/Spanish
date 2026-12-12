@@ -11,10 +11,11 @@
 .media-series-page button:disabled, .media-episode-picker button:disabled, .media-episode-drawer button:disabled { opacity: .5; cursor: default; }
 .media-series__notice { padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); }
 .media-series__notice p { margin-top: 0; }
-.media-episode-picker { min-width: 0; margin-block: 16px; }
-.media-episode-picker__toolbar { display: flex; gap: 10px; align-items: center; }
-.media-episode-picker__toolbar a { justify-content: flex-start; border-color: transparent; background: transparent; overflow-wrap: anywhere; min-width: 0; }
-.media-episode-picker__panel { margin-top: 10px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.media-player-tools .media-episode-picker { display: contents; }
+.media-episode-picker__toolbar { display: flex; min-width: 0; gap: 10px; align-items: center; }
+.media-episode-picker__toolbar button { flex: none; white-space: nowrap; }
+.media-episode-picker__toolbar a { display: block; min-width: 0; padding-inline: 0; border-color: transparent; background: transparent; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-episode-picker__panel { grid-column: 1 / -1; margin-top: 10px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .media-episode-picker__content { min-width: 0; }
 .media-episode-picker__neighbors { display: flex; gap: 8px; flex-wrap: wrap; }
 .media-episode-picker__list { max-height: 520px; overflow-y: auto; list-style: none; margin: 16px 0; padding: 0; overscroll-behavior: contain; }

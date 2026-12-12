@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { LearnPageContent } from "@/app/(product)/learn/learn-page-content";
@@ -90,6 +91,16 @@ describe("LearnPage", () => {
     // sit there and read as a stray icon next to an almost empty box.
     expect(container.querySelector(".media-library__search-loading-icon")).toBeNull();
     expect(header?.querySelector(".media-library__search--loading")).not.toBeNull();
+  });
+
+  it("fills the first library page before any client script runs", () => {
+    const shell = document.createElement("div");
+    shell.innerHTML = renderToStaticMarkup(<LearnLibrarySkeleton />);
+
+    const grid = shell.querySelector(".media-grid--loading");
+    expect(grid).toHaveAttribute("aria-hidden", "true");
+    expect(grid?.querySelectorAll(".media-card--skeleton")).toHaveLength(24);
+    expect(grid?.querySelector("a, button, input, [tabindex]")).toBeNull();
   });
 
   it("keeps the adaptive card grid in the in-page library skeleton", () => {

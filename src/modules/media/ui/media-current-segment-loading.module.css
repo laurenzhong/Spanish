@@ -1,0 +1,14 @@
+.segment > * {
+  display: grid;
+  min-height: 1lh;
+  align-items: center;
+}
+
+.segment :global(.media-loading-line) {
+  background: var(--learn-line, var(--border));
+}
+
+.segment :global(.media-current-segment__translation) > span {
+  width: 55%;
+  height: 11px;
+}

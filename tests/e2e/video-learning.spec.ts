@@ -218,6 +218,9 @@ test("keeps playback controls in reach while short subtitles follow on a phone",
     const bar = page.locator(".plyr__controls");
     const play = bar.locator('button[data-plyr="play"]');
     const seek = bar.locator('input[data-plyr="seek"]');
+    const fullscreen = bar.locator('button[data-plyr="fullscreen"]');
+    // The video skeleton reserves a seek row and one row of buttons.
+    expect(Math.abs((await fullscreen.boundingBox())!.y - (await play.boundingBox())!.y)).toBeLessThan(2);
     for (const target of [play, seek]) {
       const box = (await target.boundingBox())!;
       expect(box.width).toBeGreaterThanOrEqual(44);

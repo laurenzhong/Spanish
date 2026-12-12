@@ -158,7 +158,8 @@ html:has(.vocabulary-shelf__body) {
   min-width: 0;
 }
 
-.vocabulary-search input {
+.vocabulary-search input,
+.vocabulary-shelf-skeleton__search {
   width: 100%;
   min-height: 44px;
   padding: 0 44px;
@@ -257,6 +258,7 @@ html:has(.vocabulary-shelf__body) {
 }
 
 .vocabulary-recall button,
+.vocabulary-recall .vocabulary-shelf-skeleton__choice,
 .vocabulary-recall__item button {
   min-height: 44px;
   padding: 8px 12px;
@@ -1352,7 +1354,8 @@ html:has(.vocabulary-shelf__body) {
   text-align: right;
 }
 
-.vocabulary-rank-rail a {
+.vocabulary-rank-rail a,
+.vocabulary-rank-rail .vocabulary-shelf-skeleton__milestone {
   display: flex;
   min-height: 30px;
   align-items: center;
@@ -1394,7 +1397,8 @@ html:has(.vocabulary-shelf__body) {
     text-align: left;
   }
 
-  .vocabulary-rank-rail a {
+  .vocabulary-rank-rail a,
+  .vocabulary-rank-rail .vocabulary-shelf-skeleton__milestone {
     flex: 0 0 auto;
     min-width: 44px;
     min-height: 44px;
@@ -1425,63 +1429,61 @@ html:has(.vocabulary-shelf__body) {
   }
 }
 
-/* The vocabulary route's loading state (see `vocabulary-shelf-skeleton.tsx`).
-   It draws the shelf's real boxes — the same grid, the same tile, the same band
-   heading — so it is sized by the rules above rather than by its own numbers.
-   Only the pulsing fills are defined here, and the pulse is the shared
-   `read-loading-pulse` keyframes so the whole reading area breathes together. */
+/* Keep the line boxes and control groups at their loaded sizes. Only the
+   decorative bars are placeholders. */
 .vocabulary-shelf-skeleton {
-  /* Enough height that the navigation and the first rows do not jump when the
-     real shelf replaces this, and no more: the skeleton is a page, not a
-     full-screen overlay. */
-  min-height: 32rem;
+  pointer-events: none;
 }
 
-.vocabulary-shelf-skeleton__status {
-  margin: 0;
-  color: var(--muted, #5c6660);
-  font-size: 0.95rem;
+/* The grid pulses as a unit. Do not also move the first four tiles in
+   every rank band when the placeholder appears. */
+.vocabulary-shelf-skeleton .vocabulary-study__grid > li {
+  animation: none;
 }
 
-.vocabulary-shelf-skeleton__search,
-.vocabulary-shelf-skeleton__count {
-  display: block;
-  border-radius: var(--radius-control, 10px);
-  background: var(--surface-muted, #eef0ec);
-  animation: read-loading-pulse 1.5s ease-in-out infinite;
+.vocabulary-shelf-skeleton__tile > span {
+  height: 1lh;
+  align-content: center;
 }
 
-/* The field's own box: same height as the real search input, no icon, no text. */
+.vocabulary-shelf-skeleton .vocabulary-study__autoplay::before,
+.vocabulary-shelf-skeleton__choice::before,
+.vocabulary-shelf-skeleton__milestone::before,
+.vocabulary-shelf-skeleton__tile > span::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: .35rem;
+  background: var(--surface-muted);
+  width: 5em;
+  height: .8em;
+}
+
 .vocabulary-shelf-skeleton__search {
-  width: min(22rem, 100%);
-  height: 46px;
+  background: var(--surface-muted);
 }
 
-.vocabulary-shelf-skeleton__count {
-  width: 18rem;
-  max-width: 100%;
-  height: 0.9rem;
+.vocabulary-shelf-skeleton .vocabulary-study__autoplay::before {
+  width: calc(4em + 38px);
+  height: 18px;
 }
 
-.vocabulary-shelf-skeleton__tile {
-  /* The real tile is a button; this one is a box. It keeps the tile's border and
-     background from `.vocabulary-study__word`, and only stops behaving like a
-     control. */
-  cursor: default;
+.vocabulary-shelf-skeleton__choice {
+  display: grid;
+  place-items: center;
 }
 
-.vocabulary-shelf-skeleton__word,
-.vocabulary-shelf-skeleton__meaning {
-  width: 70%;
-  animation: read-loading-pulse 1.5s ease-in-out infinite;
-}
+.vocabulary-shelf-skeleton__choice::before { width: 6em; }
+.vocabulary-shelf-skeleton__milestone::before { width: 1.75em; }
+.vocabulary-shelf-skeleton__tile .vocabulary-study__word-text::before { width: 45%; }
+.vocabulary-shelf-skeleton__tile .vocabulary-study__word-meaning::before { width: 28%; }
 
-.vocabulary-shelf-skeleton__word {
-  height: 0.85rem;
+@media (prefers-reduced-motion: no-preference) {
+  .vocabulary-shelf-skeleton__search,
+  .vocabulary-shelf-skeleton .vocabulary-study__autoplay,
+  .vocabulary-shelf-skeleton .vocabulary-recall__toolbar,
+  .vocabulary-shelf-skeleton .vocabulary-rank-rail,
+  .vocabulary-shelf-skeleton .vocabulary-study__grid {
+    animation: read-loading-pulse 1.5s ease-in-out infinite;
+  }
 }
-
-.vocabulary-shelf-skeleton__meaning {
-  width: 45%;
-  height: 0.6rem;
-}
-
