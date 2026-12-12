@@ -159,3 +159,20 @@ test("deleting a source immediately synchronizes dependent replies while retaini
   await expect(page.getByText(unrelated.text, { exact: true })).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveValue("Keep this draft.");
 });
+
+test("can stop a streaming reply from the menu while keeping an unsent follow-up", async ({ page }) => {
+  await setup(page);
+  await send(page, "Hola, ¿qué tal?");
+  await expect.poll(async () => (await requests(page)).length).toBe(1);
+  await expect(page.getByRole("button", { name: "停止回复" })).toBeVisible();
+  const composer = page.getByRole("textbox", { name: "写下你想对 Lucía 说的话" });
+  await composer.fill("Tengo otra pregunta.");
+  await expect(page.getByRole("button", { name: "停止回复" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "发送消息" })).toBeEnabled();
+  await page.getByRole("button", { name: "更多对话操作" }).click();
+  await page.getByRole("menuitem", { name: "停止回复" }).click();
+  await expect(page.getByTestId("conversation-thread").getByRole("alert")).toContainText("回复已停止");
+  await expect(composer).toHaveValue("Tengo otra pregunta.");
+  await expect.poll(() => page.evaluate(() => (window as unknown as RhythmBrowser).rhythm.cancelled)).toEqual([0]);
+  expect(await requests(page)).toHaveLength(1);
+});

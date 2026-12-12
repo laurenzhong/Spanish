@@ -4,10 +4,9 @@ import { writeSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { generateLuciaProactiveMessage, createDrizzleProactiveMessageRepository, resolveConversationCharacter, getConversationCharacter } from "../src/modules/conversation";
 import { createDrizzleCharacterRepository } from "../src/modules/characters";
-import { formatNaturalDate, getDueLuciaProactiveSlots, parseLuciaProactiveUserIds, proactiveFailurePayload, scheduledProactiveDatabaseUrl } from "../src/modules/conversation/application/proactive-runner-utils";
+import { formatNaturalDate, getDueLuciaProactiveSlots, runProactiveSlot, proactiveResultReason, parseLuciaProactiveUserIds, proactiveFailurePayload, scheduledProactiveDatabaseUrl } from "../src/modules/conversation/application/proactive-runner-utils";
 import { createDrizzleMemoryRepository } from "../src/modules/memory";
-import { createMiniMaxConversationProvider } from "../src/modules/providers/conversation/minimax-conversation";
-import { createOpenAIConversationProvider } from "../src/modules/providers/conversation/openai-conversation";
+import { configuredConversationProvider } from "../src/modules/providers/conversation/configured-conversation";
 import { createDatabaseConnection } from "../src/shared/db/client";
 
 export { formatNaturalDate, parseLuciaProactiveUserIds } from "../src/modules/conversation/application/proactive-runner-utils";
@@ -30,13 +29,8 @@ export async function runLuciaProactiveDaily(now = new Date()): Promise<LuciaPro
   // prevents. The runner reads no array columns.
   const connection = createDatabaseConnection(scheduledProactiveDatabaseUrl(databaseUrl));
   try {
-    const configuredProvider = process.env.CONVERSATION_PROVIDER?.trim().toLowerCase();
-    const provider = configuredProvider === "openai" && process.env.OPENAI_API_KEY?.trim()
-      ? createOpenAIConversationProvider()
-      : process.env.MINIMAX_API_KEY?.trim()
-        ? createMiniMaxConversationProvider()
-        : undefined;
-    if (!provider) throw new Error("A conversation provider API key is required.");
+    const provider = configuredConversationProvider("lucia")?.provider;
+    if (!provider) throw new Error("The selected conversation provider is not configured.");
     const runtimeCharacter = await resolveConversationCharacter({
       characterKey: "lucia",
       characterVersion: getConversationCharacter("lucia").version,
@@ -51,34 +45,21 @@ export async function runLuciaProactiveDaily(now = new Date()): Promise<LuciaPro
         const memories = await memoryRepository.listReadableMemories(userId, "lucia");
         const dueSlots = getDueLuciaProactiveSlots({ userId, now });
         for (const slot of dueSlots) {
-          let result = await generateLuciaProactiveMessage({
+          const result = await runProactiveSlot(provider, (boundedProvider) => generateLuciaProactiveMessage({
             userId,
             source: "daily_share",
             sourceEventId: slot.sourceEventId,
             dailyState: slot.dailyState,
             now,
             repository: createDrizzleProactiveMessageRepository(connection.db),
-            provider,
+            provider: boundedProvider,
             character: runtimeCharacter.catalog.snapshot,
             memories,
-          });
-          for (let attempt = 1; attempt < 3 && result.status === "failed" && result.reason === "provider-unavailable"; attempt += 1) {
-            result = await generateLuciaProactiveMessage({
-              userId,
-              source: "daily_share",
-              sourceEventId: slot.sourceEventId,
-              dailyState: slot.dailyState,
-              now,
-              repository: createDrizzleProactiveMessageRepository(connection.db),
-              provider,
-              character: runtimeCharacter.catalog.snapshot,
-              memories,
-            });
-          }
-          results.push({ userId, status: result.status, reason: result.reason ?? null, messageId: result.message?.id ?? result.candidate?.messageId ?? null });
+          }));
+          results.push({ userId, status: result.status, reason: proactiveResultReason(result), messageId: result.message?.id ?? result.candidate?.messageId ?? null });
         }
-      } catch (error) {
-        results.push({ userId, status: "failed", reason: error instanceof Error ? error.message : "PROACTIVE_FAILED", messageId: null });
+      } catch {
+        results.push({ userId, status: "failed", reason: "PROACTIVE_FAILED", messageId: null });
       }
     }
     return {

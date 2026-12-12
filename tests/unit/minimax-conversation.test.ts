@@ -84,7 +84,7 @@ describe("MiniMaxConversationProvider", () => {
     await expect(provider.generate(input)).resolves.toEqual({
       text: "Lo siento. ¿Quieres contarme qué ha pasado?",
       provider: "minimax",
-      modelVersion: "MiniMax-M3",
+      modelVersion: "MiniMax-M3.1-Flash",
       providerRequestId: "mmx-chat-123",
       latencyMs: 42,
       estimatedCostMicros: null,
@@ -92,8 +92,11 @@ describe("MiniMaxConversationProvider", () => {
     const body = JSON.parse(String(request?.body)) as Record<string, unknown>;
     expect(request?.method).toBe("POST");
     expect((request?.headers as Record<string, string>) ["x-api-key"]).toBe("test-minimax-key");
-    expect(body.model).toBe("MiniMax-M3");
+    expect(body.model).toBe("MiniMax-M3.1-Flash");
     expect(body.stream).toBe(false);
+    expect(body.output_config).toEqual({ effort: "low" });
+    expect(body.thinking).toBeUndefined();
+    expect(body.max_tokens).toBe(4896);
     expect(JSON.stringify(body)).toContain(input.userMessage);
     const serializedContext = JSON.parse((body.messages as { content: { text: string }[] }[])[0]!.content[0]!.text);
     expect(serializedContext.unansweredUserMessages).toEqual(input.unansweredUserMessages);
@@ -120,7 +123,9 @@ describe("MiniMaxConversationProvider", () => {
     const sent = JSON.parse(messages[0]!.content[0]!.text);
     expect(sent.userMessage).toBe(latest);
     expect(sent.recentMessages).toEqual(history);
-    expect(sent.character).toEqual(character);
+    // A work update does not invite a return to the character's hobbies.
+    expect(sent.character).toEqual({ ...character, topics: [] });
+    expect(character.topics).toEqual(["fotografía urbana", "Madrid"]);
     expect(sent.openCommitments).toEqual(input.openCommitments);
   });
 
@@ -163,6 +168,15 @@ describe("MiniMaxConversationProvider", () => {
     controller.abort();
     const cancelledProvider = new MiniMaxConversationProvider({ apiKey: "test-key", fetchImplementation });
     await expect(cancelledProvider.generate(input, { signal: controller.signal })).rejects.toMatchObject({ code: "provider-cancelled", retryable: false });
+  });
+
+  it("returns only final text and refuses a truncated reply", async () => {
+    const content = [{ type: "thinking", thinking: "private" }, { type: "text", text: "¿Qué tal?" }];
+    const provider = new MiniMaxConversationProvider({ apiKey: "test", fetchImplementation: vi.fn()
+      .mockResolvedValueOnce(response({ content, stop_reason: "end_turn" }))
+      .mockResolvedValueOnce(response({ content, stop_reason: "max_tokens" })) });
+    await expect(provider.generate(input)).resolves.toMatchObject({ text: "¿Qué tal?" });
+    await expect(provider.generate(input)).rejects.toMatchObject({ code: "provider-response-invalid" });
   });
 
   it("loads server configuration through its factory", async () => {

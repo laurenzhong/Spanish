@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { CharacterReplyProvider } from "@/src/modules/providers/conversation";
+import type { GenerateProactiveMessageResult } from "./generate-proactive-message";
 
 const userIdSchema = z.uuid();
 export const luciaProactiveTimeZone = "Europe/Madrid";
@@ -62,6 +64,34 @@ export function getDueLuciaProactiveSlots(input: Readonly<{ userId: string; now:
   const date = formatNaturalDate(input.now, timeZone);
   const minutes = naturalMinutes(input.now, timeZone);
   return getLuciaProactiveSlots(input.userId, date).filter((slot) => slot.targetMinutes <= minutes);
+}
+
+// A safety rewrite inside the generation use case counts against the same
+// three-call budget as retries after transient outages.
+const slotCallLimit = 3;
+export async function runProactiveSlot(
+  provider: CharacterReplyProvider,
+  generate: (boundedProvider: CharacterReplyProvider) => Promise<GenerateProactiveMessageResult>,
+): Promise<GenerateProactiveMessageResult> {
+  let calls = 0;
+  const bounded: CharacterReplyProvider = {
+    async generate(input, options) {
+      if (calls >= slotCallLimit) throw new Error("PROACTIVE_SLOT_BUDGET_EXHAUSTED");
+      calls += 1;
+      return provider.generate(input, options);
+    },
+  };
+  let result = await generate(bounded);
+  for (let attempt = 1; attempt < slotCallLimit && calls < slotCallLimit; attempt += 1) {
+    if (result.status !== "failed" || result.reason !== "provider-unavailable") break;
+    result = await generate(bounded);
+  }
+  return result;
+}
+
+export function proactiveResultReason(result: Pick<GenerateProactiveMessageResult, "reason" | "detail">): string | null {
+  if (result.reason === "safety-gate" && result.detail && /^safety-gate-[a-z-]{1,48}$/u.test(result.detail)) return result.detail;
+  return result.reason ?? null;
 }
 
 /**

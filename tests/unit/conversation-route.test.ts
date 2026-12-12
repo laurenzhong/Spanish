@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { conversationCharacterVersion } from "@/src/modules/conversation/domain/character-catalog";
 
@@ -10,20 +10,25 @@ const luciaVersion = conversationCharacterVersion("lucia") ?? 1;
 import { getCurrentUser, verifyRequestUser } from "@/src/shared/auth/server";
 import { POST } from "@/app/api/v1/conversations/[characterId]/stream/route";
 import { GET } from "@/app/api/v1/conversations/[characterId]/route";
+import { createOpenAIConversationProvider } from "@/src/modules/providers/conversation/server";
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/src/shared/auth/server", () => ({
   getCurrentUser: vi.fn(),
   verifyRequestUser: vi.fn(),
 }));
 
 vi.mock("@/src/modules/providers/conversation/server", () => ({
-  createMiniMaxConversationProvider: vi.fn(),
+  createMiniMaxConversationProvider: vi.fn(() => ({ generate: vi.fn(async () => ({ text: "Hola.", provider: "minimax", modelVersion: "test", providerRequestId: null, latencyMs: 1, estimatedCostMicros: null })) })),
+  createOpenAIConversationProvider: vi.fn(() => ({ generate: vi.fn(async () => ({ text: "Hola.", provider: "deepseek", modelVersion: "deepseek-flash", providerRequestId: "deepseek-test", latencyMs: 1, estimatedCostMicros: null })) })),
 }));
 
 const mockedVerifyRequestUser = vi.mocked(verifyRequestUser);
 const mockedGetCurrentUser = vi.mocked(getCurrentUser);
+const mockedCreateOpenAIConversationProvider = vi.mocked(createOpenAIConversationProvider);
 
 describe("conversation stream route authentication", () => {
+  afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -48,6 +53,23 @@ describe("conversation stream route authentication", () => {
     expect(body).toContain('"type":"meta"');
     expect(body).toContain('"type":"done"');
     expect(mockedGetCurrentUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("selects DeepSeek explicitly for ordinary conversation when configured", async () => {
+    vi.stubEnv("CONVERSATION_PROVIDER", "minimax");
+    vi.stubEnv("LUCIA_CONVERSATION_PROVIDER", "deepseek");
+    vi.stubEnv("DEEPSEEK_API_KEY", "deepseek-test-key");
+    mockedVerifyRequestUser.mockResolvedValue(null);
+    mockedGetCurrentUser.mockResolvedValue({ id: "deepseek-user", email: "deepseek@example.test" });
+    const request = new NextRequest("http://localhost/api/v1/conversations/lucia/stream", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ characterVersion: luciaVersion, text: "hola", clientMessageId: "deepseek-client", generationId: "deepseek-generation" }),
+    });
+    const response = await POST(request, { params: Promise.resolve({ characterId: "lucia" }) });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('"text":"Hola."');
+    expect(mockedCreateOpenAIConversationProvider).toHaveBeenCalledWith(expect.objectContaining({ providerName: "deepseek", apiKey: "deepseek-test-key", apiStyle: "chat-completions", modelVersion: "deepseek-flash", reasoningEffort: "high" }));
   });
 
   it("refuses a superseded revision instead of opening a second conversation", async () => {

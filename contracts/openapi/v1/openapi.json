@@ -693,7 +693,7 @@
     "/conversations/{characterId}/assistant": {
       "post": {
         "summary": "Answer a private learning question, suggest a reply, check grammar, or analyse sentence structure",
-        "description": "Private, no-store learning assistance. Reads at most eight completed, non-withdrawn messages from the authenticated user's own conversation with this current published character; the client sends only the question or target sentence the learner chose to check. No message, assistant transcript, relationship memory or learning evidence is saved, nothing is auto-sent, and a suggestion enters the composer only on explicit user action. The provider call is recorded as opaque metadata only (provider, model version, latency, request id, estimated cost); questions, drafts, conversation context and model output are never logged or stored. The response is transient and must not be treated as ability evidence.",
+        "description": "Private, no-store learning assistance. For structure analysis the server splits the target into up to 12 deterministic sense groups and the model annotates each group without changing its text or order. Reads at most eight completed, non-withdrawn messages from the authenticated user's own conversation with this current published character; the client sends only the question or target sentence the learner chose to check. No message, assistant transcript, relationship memory or learning evidence is saved, nothing is auto-sent, and a suggestion enters the composer only on explicit user action. The provider call is recorded as opaque metadata only (provider, model version, latency, request id, estimated cost); questions, drafts, conversation context and model output are never logged or stored. The response is transient and must not be treated as ability evidence.",
         "security": [{ "bearerAuth": [] }],
         "parameters": [{ "name": "characterId", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1, "maxLength": 80 } }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "../../schemas/v1/conversation-assistant-request.schema.json" } } } },
@@ -1465,6 +1465,33 @@
       }
     },
     "/me/characters/lucia/data": {
+      "get": {
+        "summary": "Export the authenticated user's Lucía relationship metadata",
+        "description": "Returns a private snapshot with no message text or private memories. A missing relationship is null. Each list contains up to 100 entries, oldest first.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Lucía relationship state and live evidence references",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "../../schemas/v1/lucia-relationship-export-response.schema.json" }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token",
+            "content": {
+              "application/json": { "schema": { "$ref": "../../schemas/v1/error-response.schema.json" } }
+            }
+          },
+          "503": {
+            "description": "Relationship export unavailable",
+            "content": {
+              "application/json": { "schema": { "$ref": "../../schemas/v1/error-response.schema.json" } }
+            }
+          }
+        }
+      },
       "delete": {
         "summary": "Delete the authenticated user's Lucía conversation and private relationship data",
         "security": [{ "bearerAuth": [] }],

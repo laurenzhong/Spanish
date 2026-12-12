@@ -331,7 +331,7 @@ describe("generateLuciaProactiveMessage", () => {
       generate: vi.fn().mockResolvedValue({ text: "Buenos días. Acabo de Wake Up y foster me he acordado de ti. Oye, ¿has desayunado ya?", provider: "minimax", modelVersion: "MiniMax-M3", providerRequestId: null, latencyMs: 10, estimatedCostMicros: null }),
     };
     const result = await generateLuciaProactiveMessage({ userId: "user-1", source: "daily_share", dailyState: "waking", now, repository, provider, character: getConversationCharacter("lucia").snapshot });
-    expect(result).toMatchObject({ status: "failed", reason: "safety-gate", message: null });
+    expect(result).toMatchObject({ status: "failed", reason: "safety-gate", detail: "safety-gate-english-fragment", message: null });
     expect(repository.completeCandidate).not.toHaveBeenCalled();
     expect(repository.failCandidate).toHaveBeenCalledWith(expect.objectContaining({ errorCode: "safety-gate" }));
   });

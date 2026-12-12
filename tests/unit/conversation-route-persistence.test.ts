@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => {
     },
     verifyRequestUser: vi.fn().mockResolvedValue(null),
     getCurrentUser: vi.fn().mockResolvedValue({ id: "40000000-0000-4000-8000-000000000044", email: "test@example.test" }),
+    readLuciaRelationshipConversationContext: vi.fn().mockResolvedValue(null),
     getLuciaContact: vi.fn().mockResolvedValue({ status: "active", relationshipStage: "familiar", relationshipSummary: "Hablamos de fotografía." }),
     memoryRepository: {},
     memoryCandidate: {
@@ -61,6 +62,7 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/src/shared/auth/server", () => ({
   getCurrentUser: mocks.getCurrentUser,
   verifyRequestUser: mocks.verifyRequestUser,
@@ -86,6 +88,7 @@ vi.mock("@/src/modules/character-network", async () => {
   const actual = await vi.importActual<typeof import("@/src/modules/character-network")>("@/src/modules/character-network");
   return {
     ...actual,
+    readLuciaRelationshipConversationContext: mocks.readLuciaRelationshipConversationContext,
     createDrizzleLuciaContactRepository: vi.fn(() => ({ get: mocks.getLuciaContact })),
   };
 });
@@ -136,6 +139,46 @@ describe("conversation stream persistence", () => {
       body: JSON.stringify({ text: "Hola", clientMessageId: "client-1", generationId: "generation-1", ...extension }),
     });
   }
+
+  it("stops before claiming or calling the provider if relationship controls cannot be read", async () => {
+    process.env.DATABASE_URL = "postgresql://test.invalid/db";
+    process.env.MINIMAX_API_KEY = "test-key";
+    mocks.readLuciaRelationshipConversationContext.mockRejectedValueOnce(new Error("read failed"));
+    const response = await STREAM_POST(request(), { params: Promise.resolve({ characterId: "lucia" }) });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "CONTACT_UNAVAILABLE", retryable: true } });
+    expect(mocks.repository.claimReplyGeneration).not.toHaveBeenCalled();
+    expect(mocks.provider.generate).not.toHaveBeenCalled();
+  });
+
+  it("uses the current owner's relationship boundary before generating the reply", async () => {
+    process.env.DATABASE_URL = "postgresql://test.invalid/db";
+    process.env.MINIMAX_API_KEY = "test-key";
+    mocks.readLuciaRelationshipConversationContext.mockResolvedValueOnce({
+      relationshipStage: "new_contact", relationshipSignalsSummary: "Solo amistad.",
+    });
+    const response = await STREAM_POST(request(), { params: Promise.resolve({ characterId: "lucia" }) });
+    expect(await response.text()).toContain('"type":"done"');
+    expect(mocks.readLuciaRelationshipConversationContext).toHaveBeenCalledWith(expect.anything(), "40000000-0000-4000-8000-000000000044");
+    expect(mocks.provider.generate).toHaveBeenCalledWith(expect.objectContaining({
+      relationshipStage: "new_contact", relationshipSignalsSummary: "Solo amistad.",
+    }), expect.anything());
+  });
+
+  it("accepts explicit friendship and stop requests without admitting romantic events for Lucía v3", async () => {
+    process.env.DATABASE_URL = "postgresql://test.invalid/db";
+    process.env.MINIMAX_API_KEY = "test-key";
+    const text = "Me gustas. Solo amigos. No me escribas.";
+    mocks.repository.appendUserMessage.mockResolvedValueOnce({ ...mocks.userMessage, content: text });
+    const response = await STREAM_POST(request({ text }), { params: Promise.resolve({ characterId: "lucia" }) });
+    expect(await response.text()).toContain('"type":"done"');
+    expect(mocks.repository.finishReplyGeneration).toHaveBeenCalledWith(expect.objectContaining({
+      relationshipCandidates: [
+        expect.objectContaining({ kind: "explicit_friend_boundary", sourceRole: "user", sourceMessageIds: [mocks.userMessage.id] }),
+        expect.objectContaining({ kind: "contact_stop", sourceRole: "user", sourceMessageIds: [mocks.userMessage.id] }),
+      ],
+    }));
+  });
 
   it("validates the entire batch before claiming or writing anything", async () => {
     process.env.DATABASE_URL = "postgresql://test.invalid/db";

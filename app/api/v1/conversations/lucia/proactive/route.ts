@@ -12,7 +12,7 @@ import {
 } from "@/src/modules/conversation";
 import { createDrizzleCharacterRepository } from "@/src/modules/characters";
 import { createDrizzleMemoryRepository } from "@/src/modules/memory";
-import { createMiniMaxConversationProvider, createOpenAIConversationProvider } from "@/src/modules/providers/conversation/server";
+import { configuredConversationProvider } from "@/src/modules/providers/conversation/configured-conversation";
 import { getCurrentUser, verifyRequestUser } from "@/src/shared/auth/server";
 import { getRequestUser } from "@/src/shared/auth/request-user";
 import { API_VERSION, type ApiErrorCode } from "@/src/shared/contracts/v1/api-contract";
@@ -94,14 +94,7 @@ export async function POST(request: NextRequest) {
       const unavailable = error instanceof CharacterRuntimeError && error.code === "CHARACTER_UNAVAILABLE";
       return errorResponse(unavailable ? "CHARACTER_UNAVAILABLE" : "PROACTIVE_UNAVAILABLE", unavailable ? 404 : 503);
     }
-    const configuredProvider = process.env.CONVERSATION_PROVIDER?.trim().toLowerCase();
-    const useOpenAI = configuredProvider === "openai" && Boolean(process.env.OPENAI_API_KEY?.trim());
-    const useMiniMax = !useOpenAI && Boolean(process.env.MINIMAX_API_KEY?.trim());
-    const provider = useOpenAI
-      ? createOpenAIConversationProvider()
-      : useMiniMax
-        ? createMiniMaxConversationProvider()
-        : undefined;
+    const provider = configuredConversationProvider("lucia")?.provider;
     if (!provider && process.env.NODE_ENV === "production") {
       return errorResponse("PROACTIVE_UNAVAILABLE", 503);
     }

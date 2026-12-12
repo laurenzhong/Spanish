@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { useReadAloud } from "@/src/modules/providers/tts";
 import type {
   ConversationAssistantData,
@@ -106,7 +106,6 @@ export function ConversationAssistant({
   const speakingRef = useRef<string | null>(null);
   const generation = useRef(0);
   const entrySequence = useRef(0);
-  const noteId = useId();
   const { speak, stop, clearError, speakingId, errorMessage } = useReadAloud();
   useEffect(() => { speakingRef.current = speakingId; }, [speakingId]);
 
@@ -144,6 +143,15 @@ export function ConversationAssistant({
     const timer = window.setTimeout(() => noteRef.current?.focus({ preventScroll: true }), 0);
     return () => window.clearTimeout(timer);
   }, [open]);
+
+  // The composer is one rounded field like the chat composer: a single line at
+  // rest, growing with Shift+Enter line breaks up to the CSS max-height.
+  useEffect(() => {
+    const textarea = noteRef.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`;
+  }, [note, open]);
 
   useEffect(() => () => {
     generation.current += 1;
@@ -239,6 +247,9 @@ export function ConversationAssistant({
   }
 
   function askQuestion() {
+    // Enter stays available while a request is pending; it must not dispatch a
+    // second question or wipe the text the learner is preparing.
+    if (pending) return;
     const question = note.trim();
     if (!question) {
       showNotice(QUESTION_REQUIRED_NOTICE);
@@ -248,7 +259,21 @@ export function ConversationAssistant({
       showNotice(`问题请控制在 ${MAX_QUESTION_LENGTH} 字以内。`);
       return;
     }
+    // Clear the composer as soon as the question is sent. The transcript entry
+    // keeps the question, so nothing is lost and the panel no longer reads as
+    // an unsent message.
+    setNote("");
     void run({ intent: "question", question });
+  }
+
+  function handleNoteKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    // Enter also confirms Chinese IME candidates; that Enter belongs to the
+    // input method, not to the question form. Safari may report the composing
+    // Enter with isComposing already cleared but keyCode 229.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    askQuestion();
   }
 
   function retry(entry: TranscriptEntry) {
@@ -285,10 +310,7 @@ export function ConversationAssistant({
         role="dialog"
       >
         <header className="conversation-assistant__header">
-          <div>
-            <h2 className="conversation-assistant__title">AI 助手</h2>
-            <p className="conversation-assistant__description">问怎么回复、检查语法，或分析句子成分。</p>
-          </div>
+          <h2 className="conversation-assistant__title">AI 助手</h2>
           <button aria-label="关闭 AI 助手" className="conversation-assistant__close" onClick={requestClose} type="button">×</button>
         </header>
 
@@ -298,7 +320,7 @@ export function ConversationAssistant({
             <button className="conversation-assistant__action" disabled={pending} onClick={askGrammar} type="button">检查语法</button>
             <button className="conversation-assistant__action conversation-assistant__action--structure" disabled={pending} onClick={askStructure} type="button">分析句子成分</button>
           </div>
-          <p className="conversation-assistant__hint">分析句子成分时不填写内容，会分析对方最后一句；检查语法会优先使用这里的文字，没有时使用聊天输入框的草稿。</p>
+          <p className="conversation-assistant__hint">分析句子成分时不填写内容，会分析对方最后一句；检查语法会优先使用这里的文字，没有时使用聊天输入框的草稿；提问框按 Enter 发送，Shift + Enter 换行。</p>
           {notice ? <p className="conversation-assistant__notice" role="status">{notice}</p> : null}
           {errorMessage ? <p className="conversation-assistant__notice conversation-assistant__notice--error" role="alert">{errorMessage}</p> : null}
 
@@ -332,19 +354,22 @@ export function ConversationAssistant({
           className="conversation-assistant__composer"
           onSubmit={(event) => { event.preventDefault(); askQuestion(); }}
         >
-          <label className="conversation-assistant__composer-label" htmlFor={noteId}>补充说明或提问</label>
-          <textarea
-            aria-label="向 AI 助手提问"
-            className="conversation-assistant__note"
-            id={noteId}
-            maxLength={MAX_NOTE_LENGTH}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="写下你的问题，或为上面的快捷操作补充说明…"
-            ref={noteRef}
-            rows={2}
-            value={note}
-          />
-          <button className="conversation-assistant__ask" disabled={pending} type="submit">问一下</button>
+          <div className="conversation-assistant__field">
+            <textarea
+              aria-label="向 AI 助手提问"
+              className="conversation-assistant__note"
+              maxLength={MAX_NOTE_LENGTH}
+              onChange={(event) => setNote(event.target.value)}
+              onKeyDown={handleNoteKeyDown}
+              placeholder="向 AI 助手提问…"
+              ref={noteRef}
+              rows={1}
+              value={note}
+            />
+            <button aria-label="问一下" className="conversation-assistant__ask" disabled={pending} title="问一下" type="submit">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></svg>
+            </button>
+          </div>
         </form>
       </section>
     </>

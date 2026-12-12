@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import { DEFAULT_MINIMAX_TEXT_MODEL, miniMaxThinkingOptions, miniMaxOutputBudget, discardMiniMaxThinkingBlocks } from "../minimax/text-model";
 
 import {
   ConversationProviderError,
@@ -13,7 +14,7 @@ import {
 } from "./conversation";
 
 const defaultEndpoint = "https://api.minimaxi.com/anthropic/v1/messages";
-const defaultModelVersion = "MiniMax-M3";
+const defaultModelVersion = DEFAULT_MINIMAX_TEXT_MODEL;
 const defaultTimeoutMs = 30_000;
 const maxReplyLength = 4_000;
 
@@ -49,7 +50,8 @@ type RequestSignal = Readonly<{
 }>;
 
 const anthropicResponseSchema = z.object({
-  content: z.array(z.object({ type: z.literal("text"), text: z.string() }).strict()).min(1),
+  stop_reason: z.string().refine((reason) => reason !== "max_tokens").nullable().optional(),
+  content: z.preprocess(discardMiniMaxThinkingBlocks, z.array(z.object({ type: z.literal("text"), text: z.string() }).strict()).min(1)),
 }).passthrough();
 
 export class MiniMaxConversationProvider implements CharacterReplyProvider {
@@ -86,6 +88,7 @@ export class MiniMaxConversationProvider implements CharacterReplyProvider {
     try {
       const response = await this.fetchImplementation(this.endpoint, {
         method: "POST",
+        redirect: "error",
         headers: {
           "content-type": "application/json",
           "anthropic-version": "2023-06-01",
@@ -93,8 +96,8 @@ export class MiniMaxConversationProvider implements CharacterReplyProvider {
         },
         body: JSON.stringify({
           model: this.modelVersion,
-          max_tokens: 800,
-          thinking: { type: "disabled" },
+          max_tokens: miniMaxOutputBudget(this.modelVersion, 800),
+          ...miniMaxThinkingOptions(this.modelVersion),
           stream: false,
           system: systemPrompt + " " + buildConversationSystemPrompt(input),
           messages: [
@@ -181,6 +184,14 @@ const systemPrompt = [
 ].join(" ");
 
 function buildPrompt(input: ConversationProviderInput): string {
+  // Proactive generation currently receives the relationship summary in both
+  // fields for compatibility with the general conversation provider. Sending
+  // the same long summary twice wastes the fixed MiniMax input budget and can
+  // make a late proactive turn fail with INPUT_BOUND_EXCEEDED. The general
+  // summary is authoritative when both values are identical.
+  const relationshipSignalsSummary = input.relationshipSignalsSummary === input.relationshipSummary
+    ? undefined
+    : input.relationshipSignalsSummary;
   return JSON.stringify({
     inputKind: input.inputKind ?? "conversation",
     userMessage: input.userMessage,
@@ -199,7 +210,7 @@ function buildPrompt(input: ConversationProviderInput): string {
       stage: input.relationshipStage,
       summary: input.relationshipSummary,
     },
-    relationshipSignalsSummary: input.relationshipSignalsSummary,
+    relationshipSignalsSummary,
     readableMemories: input.memories,
     teachingOpportunity: input.teachingOpportunity,
     questionPolicy: input.questionPolicy,

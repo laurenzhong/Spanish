@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   createDrizzlePrivacyRepository,
   deleteLuciaData,
+  exportLuciaRelationshipData,
   LUCIA_DATA_RESET_CONFIRMATION,
 } from "@/src/modules/privacy";
 import { getCurrentUser, verifyRequestUser } from "@/src/shared/auth/server";
@@ -29,8 +30,27 @@ function errorResponse(
       apiVersion: API_VERSION,
       error: { code, message, requestId, retryable: status >= 500 },
     },
-    { status },
+    { status, headers: { "cache-control": "no-store" } },
   );
+}
+
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  const requestId = request.headers.get("x-request-id") ?? randomUUID();
+  const user = await getRequestUser(request, { verifyRequestUser, getCurrentUser });
+  if (!user) {
+    return errorResponse(requestId, "AUTH_REQUIRED", 401, "A valid user session is required.");
+  }
+  const unavailable = () => errorResponse(requestId, "INTERNAL_ERROR", 503, "Lucía data export is temporarily unavailable.");
+  if (!process.env.DATABASE_URL) return unavailable();
+  try {
+    const result = await exportLuciaRelationshipData(createDrizzlePrivacyRepository(getDatabase()), user.id);
+    return NextResponse.json(
+      { apiVersion: API_VERSION, data: result },
+      { headers: { "cache-control": "private, no-store" } },
+    );
+  } catch {
+    return unavailable();
+  }
 }
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {

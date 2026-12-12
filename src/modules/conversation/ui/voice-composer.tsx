@@ -55,9 +55,6 @@ export function VoiceComposer({
   const [inputLevel, setInputLevel] = useState<number | null>(null);
   const levelUnsubscribeRef = useRef<(() => void) | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  // Streaming only blocks submitting another turn and recording. The text
-  // field remains a normal composer so the user can prepare their next reply
-  // while the character is responding.
   const blocked = unavailable;
 
   useEffect(() => {
@@ -244,9 +241,10 @@ export function VoiceComposer({
             lang="es"
             maxLength={2_000}
             ref={textareaRef}
+            spellCheck={false}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
               event.preventDefault();
               if (!blocked && !transcribing && value.trim()) onSubmit();
             }}
@@ -270,9 +268,9 @@ export function VoiceComposer({
           <button aria-label="取消语音整理" className="conversation-composer__control conversation-composer__control--trailing conversation-composer__control--stop" onClick={() => void toggleRecording()} title="取消语音整理" type="button">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17" /></svg>
           </button>
-        ) : disabled ? (
-          // While a reply streams the trailing slot stops it instead of sending:
-          // both controls must never be on screen at once.
+        ) : disabled && !value.trim() ? (
+          // A follow-up takes over the same slot. Stopping with a pending draft
+          // remains available in the conversation menu.
           <button aria-label="停止回复" className="conversation-composer__control conversation-composer__control--trailing conversation-composer__control--stop" onClick={onCancel} title="停止回复" type="button">
             <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1" /></svg>
           </button>

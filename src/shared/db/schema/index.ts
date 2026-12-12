@@ -1,4 +1,5 @@
 export * from "./characters";
+export * from "./character-relationships";
 export * from "./conversation-reply-sources";
 export * from "./common";
 export * from "./content";

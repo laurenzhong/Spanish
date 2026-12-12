@@ -2,6 +2,7 @@ export {
   deleteSavedAudio,
   deleteSavedTranscript,
   deleteLuciaData,
+  exportLuciaRelationshipData,
   LUCIA_DATA_RESET_CONFIRMATION,
   listSavedAudio,
   listSavedTranscripts,
