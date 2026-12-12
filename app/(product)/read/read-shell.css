@@ -22,15 +22,14 @@ main.product-content:has(.page-stack.read-page) {
   padding-inline: 20px;
 }
 
-/* Reserve the input inside the bordered field. On touch layouts the search
-   button and each row of actions use the shelf's larger hit targets. */
-.read-shelf-skeleton .read-search__field::before {
-  content: "";
-  min-height: 42px;
-}
-
+/* The field already reserves its desktop height, including both borders.
+   On touch layouts the search button increases the height inside the field. */
 @media (max-width: 799px) {
-  .read-shelf-skeleton .read-search__field::before,
+  .read-shelf-skeleton .read-search__field::before {
+    content: "";
+    min-height: 44px;
+  }
+
   .read-shelf-skeleton .read-shelf-skeleton__control {
     min-height: 44px;
   }
