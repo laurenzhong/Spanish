@@ -1,0 +1,42 @@
+name: Lucía release verification
+on:
+  push:
+    branches: [codex/conv-release-001]
+    paths: [.github/workflows/conv-release-001.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [build, quality, vitest, chat-desktop, chat-mobile, other-web]
+    env:
+      CI: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      NODE_OPTIONS: "--max-old-space-size=5120"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.task == 'build'
+        run: pnpm build
+      - if: matrix.task == 'quality'
+        run: |
+          pnpm typecheck
+          pnpm lint
+      - if: matrix.task == 'vitest'
+        run: pnpm test --run --maxWorkers=2
+      - if: startsWith(matrix.task, 'chat-')
+        run: pnpm test:e2e --project=${{ matrix.task == 'chat-mobile' && 'mobile-chromium' || 'desktop-chromium' }} 'chat-|conversation' --reporter=line --retries=1
+      - if: matrix.task == 'other-web'
+        run: |
+          find tests/e2e -name "*.spec.ts" | grep -Ev "/(chat-|conversation)" | sort | xargs pnpm test:e2e --reporter=line --retries=1
