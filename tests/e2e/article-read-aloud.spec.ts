@@ -25,6 +25,60 @@ test("reads the word once on click and waits for actual playback", async ({ page
   await expect(page.locator(".article-reader__tools [role=status]")).toHaveCount(0);
 });
 
+test("reads the selected phrase once on release while sentence analysis is pending", async ({ page, baseURL, isMobile }) => {
+  await installReadAloud(page);
+  const hydrated = page.waitForRequest("**/api/v1/read/articles/*/state");
+  await openReader(page, baseURL!);
+  await hydrated;
+  const text = "Después de clase,";
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/v1/read/word-explanation", async (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ word: text, selectionType: "sentence" });
+    await waiting;
+    await route.fulfill({ json: { apiVersion: "v1", data: {
+      partOfSpeech: "句子", meaning: "下课后，", contextualMeaning: "交代时间。",
+      example: "Después de clase, leo.", exampleTranslation: "下课后，我读书。", conjugation: null,
+      provider: "fake", modelVersion: "test", providerRequestId: null, latencyMs: 1, estimatedCostMicros: null,
+    } } });
+  });
+  const paragraph = page.locator('[data-reader-position="0"]');
+  const panel = page.getByRole("dialog", { name: "解释" });
+  try {
+    if (isMobile) {
+      // Emulate the completed native selection and the compatibility click following touchend.
+      await paragraph.evaluate((node) => {
+        const tokens = node.querySelectorAll<HTMLElement>(".reader-token");
+        const range = document.createRange();
+        range.setStartBefore(tokens[0]);
+        range.setEndAfter(tokens[2]);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(range);
+        tokens[2].dispatchEvent(Object.assign(new Event("touchend", { bubbles: true }), { touches: [] }));
+        tokens[2].click();
+      });
+    } else {
+      const tokens = paragraph.locator(".reader-token");
+      const first = await tokens.first().boundingBox();
+      const last = await tokens.nth(2).boundingBox();
+      if (!first || !last) throw new Error("Missing selection endpoints");
+      await page.mouse.move(first.x + 1, first.y + first.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(last.x + last.width - 1, last.y + last.height / 2, { steps: 10 });
+      expect(await page.evaluate(() => window.getSelection()?.toString().trim())).toBe(text);
+      expect(await page.evaluate(() => Reflect.get(window, "readAloudTrace"))).toEqual([]);
+      await page.mouse.up();
+    }
+    await expect(panel).toContainText("正在生成解释");
+    await expect(panel).toContainText("正在朗读");
+  } finally {
+    release();
+  }
+  await expect(panel).toContainText("下课后，我读书。");
+  expect(await page.evaluate(() => Reflect.get(window, "readAloudTrace"))).toEqual([{ text, lang: "es-ES" }]);
+  expect(await page.evaluate(() => Reflect.get(window, "readAloudAudios").length)).toBe(1);
+});
+
 test("plays a conjugated word before its contextual analysis and translated example arrive", async ({ page, baseURL }) => {
   await installReadAloud(page);
   await openReader(page, baseURL!);
