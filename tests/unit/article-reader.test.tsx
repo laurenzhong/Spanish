@@ -414,7 +414,7 @@ describe("normalized article reader", () => {
     expect(speech.attempts).toHaveLength(1);
   });
 
-  it("offers sentence explanation for a dragged text selection", async () => {
+  it("reads a dragged selection once and explains it without speaking the trailing click", async () => {
     const result = await getArticle(new BundleArticleRepository(publishedBundle()), "article.sueno-first-cafe@1");
     if (!result.article) throw new Error("fixture article not found");
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -449,7 +449,7 @@ describe("normalized article reader", () => {
     if (!paragraph) throw new Error("article paragraph missing");
     fireEvent.mouseUp(paragraph);
     fireEvent.click(tokens[2]);
-    expect(speech.attempts).toHaveLength(0);
+    expect(speech.attempts).toMatchObject([{ text: "clase, Marta entra en", lang: "es-ES", rate: 1 }]);
     expect(screen.queryByRole("button", { name: "解析所选句子" })).not.toBeInTheDocument();
     expect(screen.queryAllByText("点击下方按钮解析")).toHaveLength(0);
     expect(tokens.slice(0, 3).every((token) => token.classList.contains("is-translation-selection"))).toBe(true);
@@ -457,6 +457,42 @@ describe("normalized article reader", () => {
     const requestBody = JSON.parse(String(fetchMock.mock.calls.find(([input]) => String(input).includes("word-explanation"))?.[1]?.body)) as { word?: string; selectionType?: string };
     expect(requestBody).toMatchObject({ word: "clase, Marta entra en", selectionType: "sentence" });
     expect(screen.getByText("下课后，我去一家咖啡馆。")).toBeVisible();
+    expect(speech.attempts).toHaveLength(1);
+  });
+
+  it("reads the finished touch selection, ignores compatibility events and lets a new tap interrupt it", async () => {
+    const { article } = await getArticle(new BundleArticleRepository(publishedBundle()), "article.sueno-first-cafe@1");
+    if (!article) throw new Error("fixture article not found");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 503 }));
+    render(<ArticleReader article={article} />);
+    const paragraph = document.querySelector<HTMLElement>('[data-reader-position="0"]')!;
+    const tokens = within(paragraph).getAllByRole("button");
+    const selection = window.getSelection()!;
+    selection.setBaseAndExtent(tokens[0].firstChild!, 0, tokens[2].firstChild!, tokens[2].textContent!.length);
+    fireEvent.touchEnd(tokens[2], { touches: [] });
+    expect(speech.attempts.map(({ text }) => text)).toEqual(["Después de clase,"]);
+    const retry = await screen.findByRole("button", { name: "重试解释" });
+    fireEvent.mouseUp(tokens[2]);
+    fireEvent.click(tokens[2]);
+    await userEvent.click(retry);
+    expect(speech.attempts).toHaveLength(1);
+    await userEvent.click(tokens[3]);
+    expect(speech.attempts.map(({ text }) => text)).toEqual(["Después de clase,", tokens[3].textContent]);
+  });
+
+  it("never sends a mixed selection of article and interface text to speech", async () => {
+    const { article } = await getArticle(new BundleArticleRepository(publishedBundle()), "article.sueno-first-cafe@1");
+    if (!article) throw new Error("fixture article not found");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 401 }));
+    render(<ArticleReader article={article} />);
+    const start = document.querySelector(".reader-token")!;
+    const end = document.querySelector(".article-reader__complete strong")!;
+    const selection = window.getSelection()!;
+    selection.setBaseAndExtent(start.firstChild!, 0, end.firstChild!, end.textContent!.length);
+    fireEvent.mouseUp(end);
+    expect(speech.attempts).toHaveLength(0);
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes("word-explanation"))).toBe(false);
+    selection.removeAllRanges();
   });
 
   it("keeps a sentence selection that ends on the whitespace between words", async () => {
@@ -567,7 +603,9 @@ describe("normalized article reader", () => {
     selection?.removeAllRanges();
     // Backward drag: the pointer goes down inside the second paragraph and is released in the first one.
     selection?.setBaseAndExtent(secondTokens[2]?.firstChild ?? second, 0, firstTokens[1]?.firstChild ?? first, 0);
+    const selectedText = selection!.toString().trim();
     fireEvent.mouseUp(document.querySelector(".article-reader") ?? second);
+    expect(speech.attempts.map(({ text }) => text)).toEqual([selectedText]);
 
     await waitFor(() => expect(screen.getByText("鼠标按下的段落决定解析目标。")).toBeInTheDocument());
     // Only the pressed paragraph is translated, and only up to the pressed word.

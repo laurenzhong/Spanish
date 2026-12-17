@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent, type TouchEvent } from "react";
 import type { ArticleReaderProjection, ArticleReaderSegment, ArticleTransferType } from "@/src/modules/content/domain";
 import { articleTransferTask, articleTransferTypes, recommendedArticleTransferType } from "@/src/modules/content/domain";
 import { readingStatePatchSchema } from "@/src/modules/reading/domain/reading-state";
@@ -633,14 +633,19 @@ export function ArticleReader({ article, dictionary, examples }: ArticleReaderPr
       requestWordExplanation(token);
     }
   }, [cancelExplanation, examples, requestWordExplanation, speak]);
-  const handleTextSelection = useCallback((event: MouseEvent<HTMLDivElement>) => {
+  // A touch selection can be followed by a delayed compatibility click. Only a
+  // new pointer or keyboard gesture should let a word replace the selection.
+  const beginGesture = () => { selectionHandledRef.current = false; };
+  const handleTextSelection = useCallback((event: MouseEvent<HTMLDivElement> | TouchEvent<HTMLDivElement>) => {
+    if ("touches" in event ? event.touches.length > 0 : event.button !== 0) return;
     // Selecting text inside the translator panel must not start a new sentence lookup.
     if (event.target instanceof Node && toolsRef.current?.contains(event.target)) return;
     const selection = window.getSelection();
     const selectedText = selection?.toString().trim() ?? "";
     if (!selection || selectedText.split(/\s+/u).filter(Boolean).length < 2) return;
     const boundaries = selectionBoundaries(selection);
-    if (!boundaries) return;
+    const body = contentRef.current?.querySelector(".article-reader__body");
+    if (!boundaries || !body?.contains(boundaries.startNode) || !body.contains(boundaries.endNode)) return;
     // The dragged paragraph is the one the gesture started in; releases that land
     // in the margin or between paragraphs still belong to it.
     const paragraph = paragraphForNode(boundaries.anchorNode) ?? paragraphForNode(boundaries.startNode) ?? paragraphForNode(boundaries.endNode);
@@ -650,8 +655,8 @@ export function ArticleReader({ article, dictionary, examples }: ArticleReaderPr
     const range = selectedTokenRange(paragraph, selection);
     if (!range) return;
     selectionHandledRef.current = true;
-    window.setTimeout(() => { selectionHandledRef.current = false; }, 0);
     selection.removeAllRanges();
+    void speak(selectedText, position);
     const context = article.segments.find((segment) => segment.position === position)?.text ?? paragraph.textContent ?? "";
     const token = { text: selectedText, position, context, selectionType: "sentence" as const, tokenStart: range.start, tokenEnd: range.end };
     setCommonEntry(null);
@@ -660,7 +665,7 @@ export function ArticleReader({ article, dictionary, examples }: ArticleReaderPr
     previouslyFocusedRef.current = paragraph;
     setToolsOpenState(true);
     requestWordExplanation(token);
-  }, [article.segments, requestWordExplanation]);
+  }, [article.segments, requestWordExplanation, speak]);
   const startTranslatorDrag = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || toolsPinned || activeTool !== "explain" || window.innerWidth < 1200) return;
     if (event.target instanceof Element && event.target.closest("button")) return;
@@ -690,7 +695,7 @@ export function ArticleReader({ article, dictionary, examples }: ArticleReaderPr
       return <><div className="article-reader__listen-target"><strong>当前：第 {paragraphNumber} 段</strong><p>{preview}</p></div><div className="article-reader__tool-actions"><button className="secondary-action" type="button" onClick={() => { if (currentSegment) void speak(currentSegment.text, currentSegment.position); }} disabled={speakingPosition !== null}>{speakingPosition === currentSegment?.position ? `正在朗读第 ${paragraphNumber} 段` : `朗读第 ${paragraphNumber} 段`}</button><button className="secondary-action" type="button" onClick={() => void speak(fullText, "full")} disabled={speakingPosition !== null}>{speakingPosition === "full" ? "正在朗读全文" : "朗读全文"}</button></div>{speakingPosition !== null ? <button className="text-link" type="button" onClick={stopSpeech}>停止朗读</button> : null}{ttsError ? <p className="article-reader__tool-error" role="status">{ttsErrorMessage || "暂时无法朗读，正文阅读不受影响。"}</p> : null}</>;
     }
     if (activeTool === "explain") {
-      if (!selectedToken) return <div className="article-reader__tool-empty"><p>点击正文中的词语查看语境解释。</p><p>拖选两个以上词语可以解析整句。</p></div>;
+      if (!selectedToken) return <div className="article-reader__tool-empty"><p>点击正文中的词语查看语境解释。</p><p>划选两个或更多词，松开后朗读并解析选中内容。</p></div>;
       const id = selectedToken.position + ":" + selectedToken.text;
       const phraseSaved = state.savedPhrases.some((item) => item.id === id);
       const highlighted = state.highlights.some((item) => item.id === id);
@@ -755,7 +760,9 @@ export function ArticleReader({ article, dictionary, examples }: ArticleReaderPr
     saved: <BookmarkIcon filled={state.saved} />,
     settings: <SettingsIcon />,
   };
-  return <div className={readerClass} data-online={online} onMouseUp={handleTextSelection}>
+  return <div className={readerClass} data-online={online}
+    onPointerDownCapture={beginGesture} onKeyDownCapture={beginGesture}
+    onMouseUp={handleTextSelection} onTouchEnd={handleTextSelection}>
     <header className="article-reader__topbar">
       <div className="article-reader__topbar-left"><Link className="text-link article-reader__back" href="/read"><span aria-hidden="true">←</span> 返回</Link></div>
       <h1 className="article-reader__topbar-title" title={article.title}>{article.title}</h1>
