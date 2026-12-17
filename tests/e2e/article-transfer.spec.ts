@@ -119,6 +119,8 @@ test("opens reader tools on demand and explains a selected word", async ({ page 
   await expect(selectedWord).toHaveClass(/is-translation-selection/u);
   const tools = page.getByRole("dialog", { name: "解释" });
   await expect(tools).toContainText("咖啡这种饮料；咖啡馆");
+  await expect(tools.locator('[lang="zh-Hans"]').first()).toContainText(/\p{Script=Han}/u);
+  await expect(tools.getByRole("link", { name: /Tatoeba/ }).first()).toHaveAttribute("href", /^https:\/\/tatoeba\.org\//u);
   expect(explanationApiCalled).toBe(false);
   const activeTools = page.getByRole("dialog", { name: "解释" });
   const sidebarOverflow = await activeTools.evaluate((node) => ({ panel: node.scrollWidth <= node.clientWidth }));
@@ -180,6 +182,59 @@ test("opens reader tools on demand and explains a selected word", async ({ page 
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("keeps a dictionary meaning during a rate limit and reuses the retried explanation", async ({ page }) => {
+  await authenticate(page);
+  let requests = 0;
+  const contextualMeaning = "这里指玛尔塔走进的校园咖啡馆。";
+  await page.route("**/api/v1/read/word-explanation", async (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ word: "cafetería", selectionType: "word" });
+    requests += 1;
+    const event = requests === 1
+      ? { type: "error", error: {
+        code: "RATE_LIMITED", message: "AI 解释服务繁忙，请稍后重试。", retryable: true,
+        details: { retryAfterSeconds: 2 },
+      } }
+      : { type: "done", explanation: {
+        partOfSpeech: "名词", meaning: "咖啡馆", contextualMeaning, example: "Voy a la cafetería.", exampleTranslation: "我去咖啡馆。", conjugation: null,
+        provider: "minimax", modelVersion: "MiniMax-M3.1-Flash", providerRequestId: "e2e-retry",
+        latencyMs: 1, estimatedCostMicros: null,
+      } };
+    await route.fulfill({ status: 200, contentType: "application/x-ndjson", body: JSON.stringify(event) + "\n" });
+  });
+
+  // Wait for the reader's mount effect before selecting text, then control the retry clock.
+  await Promise.all([
+    page.waitForRequest("**/api/v1/read/articles/*/state"),
+    page.goto("/read/article/article.sueno-first-cafe@1"),
+  ]);
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 60_000);
+  const word = page.getByRole("button", { name: /^cafetería/ });
+  const tools = page.getByRole("dialog", { name: "解释" });
+  const retry = tools.getByRole("button", { name: /重试解释/ });
+  await word.click();
+  await expect(tools).toContainText("词典释义");
+  await expect(tools).toContainText("咖啡馆");
+  await expect(retry).toBeDisabled();
+  await page.clock.runFor(1_000);
+  await expect(retry).toBeDisabled();
+  await page.clock.runFor(1_000);
+  await expect(retry).toBeEnabled();
+  expect(requests).toBe(1);
+
+  await retry.click();
+  await expect(tools).toContainText(contextualMeaning);
+  await expect(retry).toHaveCount(0);
+  await expect(tools).toContainText("我去咖啡馆。");
+  expect(requests).toBe(2);
+  await page.keyboard.press("Escape");
+  await expect(tools).toHaveCount(0);
+  await word.click();
+  await expect(tools).toContainText(contextualMeaning);
+  expect(requests).toBe(2);
+});
+
 test("explains a selected sentence", async ({ page }) => {
   await authenticate(page);
   await page.route("**/api/v1/read/word-explanation", async (route) => {
@@ -191,7 +246,7 @@ test("explains a selected sentence", async ({ page }) => {
         partOfSpeech: "句子",
         meaning: "下课后，玛尔塔走进校园里的咖啡馆。",
         contextualMeaning: "这句话交代了人物进入咖啡馆的时间、地点和原因。",
-        example: "Después de clase, voy a una cafetería.",
+        example: "Después de clase, voy a una cafetería.", exampleTranslation: "下课后，我去一家咖啡馆。", conjugation: null,
         provider: "minimax",
         modelVersion: "MiniMax-M3",
         providerRequestId: "e2e-sentence-explanation",
@@ -237,7 +292,7 @@ test("translates a sentence dragged backwards from a word boundary", async ({ pa
         partOfSpeech: "句子",
         meaning: "从词边界开始的真实鼠标拖拽也必须解析整句。",
         contextualMeaning: "按下点落在单词左边界时不能丢失选择。",
-        example: "Después de clase, voy a una cafetería.",
+        example: "Después de clase, voy a una cafetería.", exampleTranslation: "下课后，我去一家咖啡馆。", conjugation: null,
         provider: "minimax",
         modelVersion: "MiniMax-M3",
         providerRequestId: "e2e-mouse-drag",
@@ -283,7 +338,7 @@ test("explains a dragged sentence whose selection stops between words", async ({
         partOfSpeech: "句子",
         meaning: "下课后，玛尔塔走进校园里的咖啡馆。",
         contextualMeaning: "拖选停在词间空白时也必须解析整句。",
-        example: "Después de clase, voy a una cafetería.",
+        example: "Después de clase, voy a una cafetería.", exampleTranslation: "下课后，我去一家咖啡馆。", conjugation: null,
         provider: "minimax",
         modelVersion: "MiniMax-M3",
         providerRequestId: "e2e-whitespace-boundary",

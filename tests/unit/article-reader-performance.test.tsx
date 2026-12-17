@@ -102,7 +102,7 @@ describe("article reader render cost", () => {
 
   it("keeps a drag selection from re-rendering the whole article body", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      if (String(input).includes("word-explanation")) return ndjsonResponse([JSON.stringify({ type: "done", explanation: { partOfSpeech: "句子", meaning: "翻译", contextualMeaning: "解析", example: "Ejemplo.", provider: "minimax", modelVersion: "test", providerRequestId: null, latencyMs: 1, estimatedCostMicros: null } }) + "\n"]);
+      if (String(input).includes("word-explanation")) return ndjsonResponse([JSON.stringify({ type: "done", explanation: { partOfSpeech: "句子", meaning: "翻译", contextualMeaning: "解析", example: "Ejemplo.", exampleTranslation: "示例。", conjugation: null, provider: "minimax", modelVersion: "test", providerRequestId: null, latencyMs: 1, estimatedCostMicros: null } }) + "\n"]);
       return new Response(null, { status: 401 });
     });
     render(<ArticleReader article={longArticle()} />);
@@ -129,7 +129,7 @@ describe("article reader render cost", () => {
     const deltas = Array.from({ length: 20 }, (_, index) => JSON.stringify({ type: "delta", text: `{"meaning":"翻译第${index}段` }) + "\n");
     resetCounter();
     for (const delta of deltas) streamController?.enqueue(encoder.encode(delta));
-    streamController?.enqueue(encoder.encode(JSON.stringify({ type: "done", explanation: { partOfSpeech: "句子", meaning: "最终翻译", contextualMeaning: "最终解析", example: "Ejemplo.", provider: "minimax", modelVersion: "test", providerRequestId: null, latencyMs: 1, estimatedCostMicros: null } }) + "\n"));
+    streamController?.enqueue(encoder.encode(JSON.stringify({ type: "done", explanation: { partOfSpeech: "句子", meaning: "最终翻译", contextualMeaning: "最终解析", example: "Ejemplo.", exampleTranslation: "示例。", conjugation: null, provider: "minimax", modelVersion: "test", providerRequestId: null, latencyMs: 1, estimatedCostMicros: null } }) + "\n"));
     streamController?.close();
     await waitFor(() => expect(screen.getByText("最终解析")).toBeInTheDocument());
     const streamingCost = createdElements();

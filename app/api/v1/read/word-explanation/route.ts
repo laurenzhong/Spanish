@@ -16,6 +16,7 @@ const inputSchema = z.object({
   context: z.string().trim().min(1).max(2_000),
   locale: z.string().trim().min(1).max(32),
   selectionType: z.enum(["word", "sentence"]).default("word"),
+  detail: z.literal("article").optional(),
 }).strict();
 
 function errorResponse(
@@ -23,16 +24,30 @@ function errorResponse(
   code: ApiErrorCode,
   status: number,
   message: string,
+  details?: { retryAfterSeconds?: number; reason?: "quota_exhausted" },
 ): NextResponse {
+  const retryable = details?.reason !== "quota_exhausted" && (status >= 500 || status === 429);
   return NextResponse.json(
-    { apiVersion: API_VERSION, error: { code, message, requestId, retryable: status >= 500 || status === 429 } },
-    { status, headers: { "cache-control": "no-store", "x-request-id": requestId } },
+    { apiVersion: API_VERSION, error: { code, message, requestId, retryable, details } },
+    { status, headers: {
+      "cache-control": "no-store", "x-request-id": requestId,
+      ...(details?.retryAfterSeconds ? { "retry-after": String(details.retryAfterSeconds) } : {}),
+    } },
   );
 }
 
 function providerErrorResponse(requestId: string, error: WordExplanationError): NextResponse {
   if (error.code === "input-invalid") return errorResponse(requestId, "VALIDATION_FAILED", 400, "词语解释请求格式无效。");
-  if (error.code === "provider-rate-limited") return errorResponse(requestId, "RATE_LIMITED", 429, "词语解释请求过于频繁，请稍后重试。");
+  if (error.code === "provider-rate-limited") {
+    return errorResponse(requestId, "RATE_LIMITED", 429, "AI 解释服务繁忙，请稍后重试。", {
+      retryAfterSeconds: error.retryAfterSeconds ?? 5,
+    });
+  }
+  if (error.code === "provider-quota-exhausted") {
+    return errorResponse(requestId, "PROVIDER_UNAVAILABLE", 503, "AI 解释服务的可用额度已用完，请等待额度恢复。", {
+      reason: "quota_exhausted", retryAfterSeconds: error.retryAfterSeconds,
+    });
+  }
   if (error.code === "provider-timeout") return errorResponse(requestId, "PROVIDER_TIMEOUT", 504, "词语解释生成超时，请稍后重试。");
   if (error.code === "provider-unavailable") return errorResponse(requestId, "PROVIDER_UNAVAILABLE", 503, "词语解释服务暂时不可用，请稍后重试。");
   return errorResponse(requestId, "INTERNAL_ERROR", 503, "词语解释暂时无法生成，请稍后重试。");

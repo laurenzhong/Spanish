@@ -1,7 +1,10 @@
+import type { ExplanationFields } from "./article-explanation";
+
 export const wordExplanationErrorCodes = [
   "input-invalid",
   "provider-auth-failed",
   "provider-rate-limited",
+  "provider-quota-exhausted",
   "provider-timeout",
   "provider-cancelled",
   "provider-unavailable",
@@ -15,13 +18,10 @@ export type WordExplanationInput = Readonly<{
   context: string;
   locale: string;
   selectionType?: "word" | "sentence";
+  detail?: "article";
 }>;
 
-export type WordExplanation = Readonly<{
-  partOfSpeech: string;
-  meaning: string;
-  contextualMeaning: string;
-  example: string;
+export type WordExplanation = Readonly<ExplanationFields & {
   provider: "minimax" | "fake";
   modelVersion: string;
   providerRequestId: string | null;
@@ -52,6 +52,7 @@ export class WordExplanationError extends Error {
     code: WordExplanationErrorCode,
     message: string,
     retryable: boolean,
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "WordExplanationError";

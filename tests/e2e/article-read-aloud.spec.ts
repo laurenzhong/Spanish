@@ -7,14 +7,14 @@ async function openReader(page: Page, baseURL: string) {
   await page.goto("/read/article/article.sueno-first-cafe@1");
 }
 
-test("sends the selected word to the shared endpoint and waits for actual playback", async ({ page, baseURL }) => {
+test("reads the word once on click and waits for actual playback", async ({ page, baseURL }) => {
   await installReadAloud(page, { autoStart: false });
   await openReader(page, baseURL!);
   const token = page.locator(".reader-token").first();
   const word = await token.textContent();
   await token.click();
   const button = page.locator(".article-reader__selected-word button");
-  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => page.evaluate(() => Reflect.get(window, "readAloudTrace"))).toEqual([{ text: word, lang: "es-ES" }]);
   await expect.poll(() => page.evaluate(() => Reflect.get(window, "readAloudAudios").length)).toBe(1);
   await expect(page.locator(".article-reader__tools [role=status]")).toContainText("正在准备语音");
@@ -25,12 +25,48 @@ test("sends the selected word to the shared endpoint and waits for actual playba
   await expect(page.locator(".article-reader__tools [role=status]")).toHaveCount(0);
 });
 
+test("plays a conjugated word before its contextual analysis and translated example arrive", async ({ page, baseURL }) => {
+  await installReadAloud(page);
+  await openReader(page, baseURL!);
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  const reason = "主语 Marta 是第三人称单数，叙述她现在还有多少时间，所以用直陈式现在时 tiene。";
+  await page.route("**/api/v1/read/word-explanation", async (route) => {
+    const request = route.request().postDataJSON();
+    expect(request).toMatchObject({ detail: "article", word: "tiene", selectionType: "word" });
+    expect(request.context).toContain("porque ⟦tiene⟧ veinte minutos");
+    await waiting;
+    await route.fulfill({
+      contentType: "application/x-ndjson",
+      body: JSON.stringify({ type: "done", explanation: {
+        partOfSpeech: "动词", meaning: "有", contextualMeaning: "玛尔塔还有二十分钟。",
+        example: "Ana tiene tiempo.", exampleTranslation: "安娜有时间。", conjugation: { infinitive: "tener", reason },
+        provider: "fake", modelVersion: "test", providerRequestId: null, latencyMs: 1, estimatedCostMicros: null,
+      } }) + "\n",
+    });
+  });
+  const verb = page.getByRole("button", { name: "tiene", exact: true }).first();
+  await verb.click();
+  const panel = page.getByRole("dialog", { name: "解释" });
+  try {
+    await expect(panel).toContainText("正在生成解释");
+    await expect(panel).toContainText("正在朗读");
+  } finally {
+    release();
+  }
+  await expect(panel.getByText("tener", { exact: true })).toBeVisible();
+  await expect(panel.getByText(reason)).toBeVisible();
+  await expect(panel.locator('[lang="es"]').filter({ hasText: "Ana tiene tiempo." })).toBeVisible();
+  await expect(panel.locator('[lang="zh-Hans"]')).toHaveText("安娜有时间。");
+  expect(await page.evaluate(() => Reflect.get(window, "readAloudTrace"))).toEqual([{ text: "tiene", lang: "es-ES" }]);
+  expect(await page.evaluate(() => Reflect.get(window, "readAloudAudios").length)).toBe(1);
+});
+
 test("stops word playback and ignores callbacks from the stopped attempt", async ({ page, baseURL }) => {
   await installReadAloud(page);
   await openReader(page, baseURL!);
   await page.locator(".reader-token").first().click();
   const button = page.locator(".article-reader__selected-word button");
-  await button.click();
   await expect(page.locator(".article-reader__tools [role=status]")).toContainText("正在朗读");
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "false");
@@ -51,20 +87,24 @@ test("replays a completed word without another request on a slow connection and 
     await route.fallback();
   });
   await openReader(page, baseURL!);
-  await page.locator(".reader-token").first().click();
+  const token = page.locator(".reader-token").first();
   const button = page.locator(".article-reader__selected-word button");
   // Measure inside the browser, excluding Playwright selector/polling overhead.
   await page.evaluate(() => {
     const timings = { clicks: [] as number[], starts: [] as number[] };
     Reflect.set(window, "readAloudTimings", timings);
-    document.querySelector(".article-reader__selected-word button")!.addEventListener("click", () => timings.clicks.push(performance.now()));
+    document.addEventListener("click", (event) => {
+      if (event.target instanceof Element && event.target.closest(".reader-token, .article-reader__selected-word button")) {
+        timings.clicks.push(performance.now());
+      }
+    }, { capture: true });
     const original = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
       if (this.src.startsWith("blob:")) timings.starts.push(performance.now());
       return original.call(this);
     };
   });
-  await button.click();
+  await token.click();
   await expect(page.locator(".article-reader__tools [role=status]")).toContainText("正在朗读");
   await page.evaluate(() => Reflect.get(window, "readAloudAudios")[0].dispatchEvent(new Event("ended")));
   await expect(button).toHaveAttribute("aria-pressed", "false");
@@ -97,7 +137,6 @@ test("shows a recoverable provider error and retries through the same endpoint",
   await openReader(page, baseURL!);
   await page.locator(".reader-token").first().click();
   const button = page.locator(".article-reader__selected-word button");
-  await button.click();
   await expect(page.locator(".article-reader__tools [role=status]")).toContainText("暂时无法朗读");
   await expect(button).toHaveAttribute("aria-pressed", "false");
   await button.click();
