@@ -858,6 +858,28 @@
         }
       }
     },
+    "/read/word-explanation": {
+      "post": {
+        "summary": "Explain a selected Spanish word or sentence in context",
+        "description": "Authenticated, no-store. With detail set to article, both JSON data and the final done explanation include exampleTranslation in Simplified Chinese and conjugation. Conjugation gives the infinitive and the reason for the selected verb form, or null for a sentence or a word without conjugation. Omit detail for the original response format.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "../../schemas/v1/word-explanation-request.schema.json" } } } },
+        "responses": {
+          "200": {
+            "description": "Complete JSON response or NDJSON delta frames ending with done or error. Only done completes a streamed explanation.",
+            "content": {
+              "application/json": { "schema": { "$ref": "../../schemas/v1/word-explanation-response.schema.json" } },
+              "application/x-ndjson": { "schema": { "$ref": "../../schemas/v1/word-explanation-frame.schema.json" } }
+            }
+          },
+          "400": { "description": "Invalid selection", "content": { "application/json": { "schema": { "$ref": "../../schemas/v1/error-response.schema.json" } } } },
+          "401": { "description": "Authentication required", "content": { "application/json": { "schema": { "$ref": "../../schemas/v1/error-response.schema.json" } } } },
+          "429": { "description": "Rate limited. Respect Retry-After or error.details.retryAfterSeconds.", "content": { "application/json": { "schema": { "$ref": "../../schemas/v1/error-response.schema.json" } } } },
+          "503": { "description": "Explanation unavailable or provider quota exhausted", "content": { "application/json": { "schema": { "$ref": "../../schemas/v1/error-response.schema.json" } } } },
+          "504": { "description": "Explanation timed out", "content": { "application/json": { "schema": { "$ref": "../../schemas/v1/error-response.schema.json" } } } }
+        }
+      }
+    },
     "/read/saved": {
       "get": {
         "summary": "List the authenticated user's saved article IDs",

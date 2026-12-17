@@ -9,8 +9,10 @@ import {
   createReadAloud,
   readAloudErrorMessage,
 } from "@/src/modules/providers/tts";
-import type { WordExplanation } from "@/src/modules/providers/word-explanation";
-import { getCommonGlossaryEntry, type CommonGlossaryEntry } from "@/src/modules/reading/domain/common-glossary";
+import type { ArticleExample, ArticleExamples } from "@/src/modules/reading/application/article-examples";
+import { articleWord, articleWordContext, localArticleEntry, type ArticleDictionary } from "@/src/modules/reading/domain/article-dictionary";
+import { ArticleExplanationError, requestArticleExplanation, type ArticleExplanation } from "@/src/modules/reading/ui/request-article-explanation";
+import type { CommonGlossaryEntry } from "@/src/modules/reading/domain/common-glossary";
 import { speechCapabilityErrorCode } from "@/src/modules/providers/speech";
 
 type SavedPhrase = Readonly<{ id: string; text: string; position: number }>;
@@ -18,11 +20,28 @@ type Highlight = Readonly<{ id: string; text: string; position: number }>;
 type ReaderSettings = Readonly<{ fontSize: "default" | "large"; lineHeight: "default" | "relaxed"; width: "narrow" | "wide"; theme: "light" | "dim"; ttsRate: number }>;
 type ReaderState = Readonly<{ stableKey: string; version: number; contentHash: string; position: number; savedPhrases: readonly SavedPhrase[]; highlights: readonly Highlight[]; note: string; saved: boolean; settings?: ReaderSettings; transferDraft?: string; transferType?: ArticleTransferType | null; status?: "in_progress" | "completed"; lastOpenedAt?: string }>;
 type SelectedToken = Readonly<{ text: string; position: number; context: string; selectionType: "word" | "sentence"; tokenStart: number; tokenEnd: number }>;
-type StreamPreview = Partial<Pick<WordExplanation, "partOfSpeech" | "meaning" | "contextualMeaning" | "example">>;
+type StreamPreview = Partial<ArticleExplanation>;
 type TranslatorPosition = Readonly<{ left: number; top: number }>;
 type WordExplanationStatus = "idle" | "loading" | "success" | "error";
 type ReaderTool = "listen" | "explain" | "saved" | "settings";
-type ArticleReaderProps = Readonly<{ article: ArticleReaderProjection }>;
+type ArticleReaderProps = Readonly<{ article: ArticleReaderProjection; dictionary?: ArticleDictionary; examples?: ArticleExamples }>;
+
+function GlossaryExample({ example }: { example: ArticleExample }) {
+  const sentenceUrl = "https://tatoeba.org/en/sentences/show/";
+  return <div>
+    <p lang="es">{example.text}</p>
+    <p lang="zh-Hans">{example.translation}</p>
+    <small className="article-reader__tool-note">
+      <a href={sentenceUrl + example.sentenceId} target="_blank" rel="noopener noreferrer">Tatoeba · {example.sentenceOwner}</a>
+      {" · "}<a href={sentenceUrl + example.translationId} target="_blank" rel="noopener noreferrer">译者 {example.translationOwner}</a>
+      {" · "}{example.sentenceLicense}{example.translationLicense !== example.sentenceLicense ? " / " + example.translationLicense : ""}
+    </small>
+  </div>;
+}
+
+function selectionSpeechText(token: SelectedToken): string {
+  return token.selectionType === "word" ? token.text.replace(/^\p{P}+|\p{P}+$/gu, "") : token.text;
+}
 
 const readerStoragePrefix = "reading-reader:v1:";
 const defaultSettings: ReaderSettings = { fontSize: "default", lineHeight: "default", width: "narrow", theme: "light", ttsRate: 1 };
@@ -43,7 +62,6 @@ function remoteState(value: unknown) {
   if (!parsed.success) return null;
   return { ...parsed.data, highlights: parsed.data.highlights.map((item) => ({ ...item, id: item.position + ":" + item.text })), savedPhrases: parsed.data.savedPhrases.map((item) => ({ ...item, id: item.position + ":" + item.text })) };
 }
-function normalizeToken(value: string): string { return value.toLocaleLowerCase().replace(/^[^\p{L}¿¡]+|[^\p{L}¿¡]+$/gu, ""); }
 function clampTranslatorPosition(left: number, top: number, width: number, height: number): TranslatorPosition {
   const edge = 8;
   const toolbarBottom = document.querySelector(".article-reader__topbar")?.getBoundingClientRect().bottom;
@@ -70,6 +88,11 @@ function tokenWithin(element: Element, direction: "forward" | "backward"): Eleme
 
 function tokenWithinNode(node: Node, direction: "forward" | "backward"): Element | null {
   return node.nodeType === Node.ELEMENT_NODE ? tokenWithin(node as Element, direction) : null;
+}
+
+function scrollReaderPosition(position: number): void {
+  const target = document.querySelector<HTMLElement>(`[data-reader-position="${position}"]`);
+  if (typeof target?.scrollIntoView === "function") target.scrollIntoView({ block: "center" });
 }
 
 function paragraphForNode(node: Node | null | undefined): HTMLElement | null {
@@ -190,16 +213,32 @@ function PinIcon({ pinned }: Readonly<{ pinned: boolean }>) {
   return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 4h8l-1.5 5 3 3H13v7l-1 1-1-1v-7H6.5l3-3z" fill={pinned ? "currentColor" : "none"} /></svg>;
 }
 
-export function ArticleReader({ article }: ArticleReaderProps) {
+function ExplanationRetry({ retryAt, onRetry }: { retryAt: number; onRetry: () => void }) {
+  const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)));
+  useEffect(() => {
+    if (!retryAt) return;
+    const timer = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+      setSeconds(remaining);
+      if (!remaining) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [retryAt]);
+  return <button className="secondary-action" type="button" disabled={seconds > 0} onClick={onRetry}>
+    {seconds > 0 ? "重试解释（" + seconds + " 秒）" : "重试解释"}
+  </button>;
+}
+
+export function ArticleReader({ article, dictionary, examples }: ArticleReaderProps) {
   const [state, setState] = useState<ReaderState>(() => initialState(article));
   const [hydrated, setHydrated] = useState(false);
   const [activePosition, setActivePosition] = useState(0);
   const [selectedToken, setSelectedToken] = useState<SelectedToken | null>(null);
-  const [wordExplanation, setWordExplanation] = useState<WordExplanation | null>(null);
+  const [wordExplanation, setWordExplanation] = useState<ArticleExplanation | null>(null);
   const [streamPreview, setStreamPreview] = useState<StreamPreview>({});
   const [commonEntry, setCommonEntry] = useState<CommonGlossaryEntry | null>(null);
   const [wordExplanationStatus, setWordExplanationStatus] = useState<WordExplanationStatus>("idle");
-  const [wordExplanationError, setWordExplanationError] = useState("");
+  const [wordExplanationError, setWordExplanationError] = useState<ArticleExplanationError | null>(null);
   const [activeTool, setActiveTool] = useState<ReaderTool>("explain");
   const [toolsOpen, setToolsOpenState] = useState(false);
   const [toolsPinned, setToolsPinned] = useState(false);
@@ -226,8 +265,9 @@ export function ArticleReader({ article }: ArticleReaderProps) {
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const selectionHandledRef = useRef(false);
   const translatorDragRef = useRef<Readonly<{ pointerId: number; startX: number; startY: number; originLeft: number; originTop: number; width: number; height: number }> | null>(null);
-  const explanationRequestRef = useRef<{ generation: number; controller: AbortController } | null>(null);
-  const explanationGenerationRef = useRef(0);
+  const explanationRequestRef = useRef<{ key: string; controller: AbortController } | null>(null);
+  const explanations = useRef(new Map<string, ArticleExplanation>());
+  const cooldown = useRef<ArticleExplanationError | null>(null);
   const pendingPreviewRef = useRef<StreamPreview | null>(null);
   const previewFrameRef = useRef(0);
   const cancelStreamPreview = useCallback(() => {
@@ -247,18 +287,16 @@ export function ArticleReader({ article }: ArticleReaderProps) {
       if (pending) setStreamPreview((previous) => ({ ...previous, ...pending }));
     });
   }, []);
-  const flushStreamPreview = useCallback(() => {
-    if (previewFrameRef.current) cancelAnimationFrame(previewFrameRef.current);
-    previewFrameRef.current = 0;
-    const pending = pendingPreviewRef.current;
-    pendingPreviewRef.current = null;
-    if (pending) setStreamPreview((previous) => ({ ...previous, ...pending }));
-  }, []);
+  const cancelExplanation = useCallback(() => {
+    explanationRequestRef.current?.controller.abort();
+    explanationRequestRef.current = null;
+    cancelStreamPreview();
+  }, [cancelStreamPreview]);
   const tts = useMemo(() => createReadAloud(), []);
   const settings = state.settings ?? defaultSettings;
   const closeTools = useCallback(() => {
-    explanationRequestRef.current?.controller.abort();
-    cancelStreamPreview();
+    cancelExplanation();
+    setWordExplanationError(null);
     setWordExplanationStatus("idle");
     setSelectedToken(null);
     setCommonEntry(null);
@@ -269,7 +307,7 @@ export function ArticleReader({ article }: ArticleReaderProps) {
     setDraggingTranslator(false);
     translatorDragRef.current = null;
     setToolsOpenState(false);
-  }, [cancelStreamPreview]);
+  }, [cancelExplanation]);
   const toggleTool = useCallback((tool: ReaderTool, trigger: HTMLButtonElement) => {
     if (toolsOpen && activeTool === tool) {
       closeTools();
@@ -283,8 +321,7 @@ export function ArticleReader({ article }: ArticleReaderProps) {
   }, [activeTool, closeTools, toolsOpen]);
 
   useEffect(() => () => { speechGenerationRef.current += 1; tts.stop(); }, [tts]);
-  useEffect(() => () => explanationRequestRef.current?.controller.abort(), []);
-  useEffect(() => () => cancelStreamPreview(), [cancelStreamPreview]);
+  useEffect(() => cancelExplanation, [cancelExplanation]);
   useEffect(() => {
     // Word tokens only become tab stops once the reader is driven from the keyboard.
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Tab") setKeyboardNavigation(true); };
@@ -368,9 +405,12 @@ export function ArticleReader({ article }: ArticleReaderProps) {
     const target = previouslyFocusedRef.current;
     previouslyFocusedRef.current = null;
     // Word tokens are only focusable while the reader is driven from the keyboard.
-    target?.focus({ preventScroll: true });
+    if (!target?.isConnected) return;
+    const hadTabIndex = target.hasAttribute("tabindex");
+    if (!hadTabIndex && target.tabIndex < 0) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
   }, []);
-  useLayoutEffect(() => { if (!toolsOpen) { explanationRequestRef.current?.controller.abort(); restoreFocus(); return; } const pin = toolsPinRef.current; if (activeTool === "explain" && pin && window.getComputedStyle(pin).display !== "none") pin.focus(); else toolsRef.current?.focus(); }, [activeTool, restoreFocus, toolsOpen]);
+  useLayoutEffect(() => { if (!toolsOpen) { restoreFocus(); return; } const pin = toolsPinRef.current; if (activeTool === "explain" && pin && window.getComputedStyle(pin).display !== "none") pin.focus(); else toolsRef.current?.focus(); }, [activeTool, restoreFocus, toolsOpen]);
   useEffect(() => {
     if (!toolsOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -383,6 +423,8 @@ export function ArticleReader({ article }: ArticleReaderProps) {
     const closeOnOutsidePointer = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return;
       if (toolsRef.current?.contains(event.target) || toolbarRef.current?.contains(event.target)) return;
+      // Let a repeated click reach the in-flight request before dismissing it.
+      if (event.target instanceof Element && event.target.closest(".reader-token.is-translation-selection")) return;
       previouslyFocusedRef.current = null;
       closeTools();
     };
@@ -436,7 +478,7 @@ export function ArticleReader({ article }: ArticleReaderProps) {
     const position = validAnchor ? anchorPosition : state.position;
     const frame = requestAnimationFrame(() => {
       restoredPositionRef.current = position;
-      document.querySelector<HTMLElement>(`[data-reader-position="${position}"]`)?.scrollIntoView({ block: "center" });
+      scrollReaderPosition(position);
     });
     return () => cancelAnimationFrame(frame);
   }, [article.segments, hydrated, state.position]);
@@ -485,113 +527,112 @@ export function ArticleReader({ article }: ArticleReaderProps) {
   const progressPercent = article.segments.length <= 1 ? 100 : Math.round((state.position / (article.segments.length - 1)) * 100);
   const readerClass = "article-reader article-reader--" + settings.fontSize + " article-reader--" + settings.lineHeight + " article-reader--" + settings.width + " article-reader--" + settings.theme + (toolsOpen ? " article-reader--tools-open" : "") + (toolsPinned ? " article-reader--tools-pinned" : "");
   const requestWordExplanation = useCallback((token: SelectedToken) => {
-    explanationRequestRef.current?.controller.abort();
-    cancelStreamPreview();
-    const selectedText = token.selectionType === "sentence" ? token.text.trim() : normalizeToken(token.text);
-    if (!selectedText) {
-      setWordExplanation(null);
-      setWordExplanationError("请选择一个词语。");
+    const word = token.selectionType === "sentence" ? token.text.trim() : articleWord(token.text);
+    const context = token.selectionType === "word" ? articleWordContext(token.context, token.tokenStart) : token.context;
+    const input = { word, context, locale: article.locale, selectionType: token.selectionType };
+    const key = JSON.stringify(input);
+    if (explanationRequestRef.current?.key === key) return;
+    cancelExplanation();
+    setStreamPreview({});
+    setWordExplanation(null);
+    setWordExplanationError(null);
+    if (!word) {
+      setWordExplanationError(new ArticleExplanationError("请选择一个词语。", 0, false));
       setWordExplanationStatus("error");
       return;
     }
-    const generation = explanationGenerationRef.current + 1;
-    explanationGenerationRef.current = generation;
-    const controller = new AbortController();
-    explanationRequestRef.current = { generation, controller };
-    setWordExplanation(null);
-    setWordExplanationError("");
-    setWordExplanationStatus("loading");
-    void fetch("/api/v1/read/word-explanation", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ word: selectedText, context: token.context, locale: article.locale, selectionType: token.selectionType }),
-      signal: controller.signal,
-    }).then(async (response) => {
-      if (!response.ok || !response.body) {
-        const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-        throw new Error(payload?.error?.message || "解释暂时无法生成，请稍后重试。");
-      }
-      if (!response.headers.get("content-type")?.includes("application/x-ndjson")) {
-        const payload = (await response.json()) as { data?: WordExplanation; error?: { message?: string } };
-        if (!payload.data) throw new Error(payload.error?.message || "解释暂时无法生成，请稍后重试。");
-        if (explanationRequestRef.current?.generation !== generation) return;
-        setWordExplanation(payload.data);
-        setWordExplanationStatus("success");
-        return;
-      }
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let generated = "";
-      const decodePartialJsonString = (raw: string): string | null => {
-        let candidate = raw;
-        const trailingBackslashes = candidate.match(/\\+$/u)?.[0].length ?? 0;
-        if (trailingBackslashes % 2 === 1) candidate = candidate.slice(0, -1);
-        candidate = candidate.replace(/\\u[0-9a-fA-F]{0,3}$/u, "");
-        try { return JSON.parse('"' + candidate + '"') as string; } catch { return null; }
-      };
-      const updatePreview = (text: string) => {
-        const fields = ["partOfSpeech", "meaning", "contextualMeaning", "example"] as const;
-        const next: Partial<Record<(typeof fields)[number], string>> = {};
-        for (const field of fields) {
-          const keyStart = text.indexOf('"' + field + '"');
-          if (keyStart < 0) continue;
-          const valueStart = text.indexOf('"', text.indexOf(":", keyStart) + 1);
-          if (valueStart < 0) continue;
-          let escaped = false;
-          let valueEnd = text.length;
-          for (let index = valueStart + 1; index < text.length; index += 1) {
-            const character = text[index];
-            if (escaped) { escaped = false; continue; }
-            if (character === "\\") { escaped = true; continue; }
-            if (character === '"') { valueEnd = index; break; }
-          }
-          const value = decodePartialJsonString(text.slice(valueStart + 1, valueEnd));
-          if (value) next[field] = value;
-        }
-        if (Object.keys(next).length) scheduleStreamPreview(next);
-      };
-      const consume = (line: string) => {
-        if (!line.trim()) return;
-        const event = JSON.parse(line) as { type?: string; text?: string; explanation?: WordExplanation; error?: { message?: string } };
-        if (event.type === "delta" && event.text) { generated += event.text; updatePreview(generated); }
-        if (event.type === "done" && event.explanation) { flushStreamPreview(); setWordExplanation(event.explanation); setWordExplanationStatus("success"); }
-        if (event.error?.message) throw new Error(event.error.message);
-      };
-      while (true) {
-        const result = await reader.read();
-        buffer += decoder.decode(result.value ?? new Uint8Array(), { stream: !result.done });
-        const lines = buffer.split(/\r?\n/u);
-        buffer = lines.pop() ?? "";
-        for (const line of lines) consume(line);
-        if (result.done) break;
-      }
-      if (buffer.trim()) consume(buffer);
-      if (explanationRequestRef.current?.generation !== generation) return;
-    }).catch((error: unknown) => {
-      if (controller.signal.aborted || explanationRequestRef.current?.generation !== generation) return;
+    const cached = explanations.current.get(key);
+    if (cached) {
+      setWordExplanation(cached);
+      setWordExplanationStatus("success");
+      return;
+    }
+    if (cooldown.current && cooldown.current.retryAt > Date.now()) {
+      setWordExplanationError(cooldown.current);
       setWordExplanationStatus("error");
-      setWordExplanationError(error instanceof Error ? error.message : "解释暂时无法生成，请稍后重试。");
-    });
-  }, [article.locale, cancelStreamPreview, flushStreamPreview, scheduleStreamPreview]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const request = { key, controller };
+    explanationRequestRef.current = request;
+    setWordExplanationStatus("loading");
+    const decodePartialJsonString = (raw: string): string | null => {
+      let candidate = raw;
+      const trailingBackslashes = candidate.match(/\\+$/u)?.[0].length ?? 0;
+      if (trailingBackslashes % 2 === 1) candidate = candidate.slice(0, -1);
+      candidate = candidate.replace(/\\u[0-9a-fA-F]{0,3}$/u, "");
+      try { return JSON.parse('"' + candidate + '"') as string; } catch { return null; }
+    };
+    const updatePreview = (text: string) => {
+      const fields = ["partOfSpeech", "meaning", "contextualMeaning"] as const;
+      const next: Partial<Record<(typeof fields)[number], string>> = {};
+      for (const field of fields) {
+        const keyStart = text.indexOf('"' + field + '"');
+        if (keyStart < 0) continue;
+        const valueStart = text.indexOf('"', text.indexOf(":", keyStart) + 1);
+        if (valueStart < 0) continue;
+        let escaped = false;
+        let valueEnd = text.length;
+        for (let index = valueStart + 1; index < text.length; index += 1) {
+          const character = text[index];
+          if (escaped) { escaped = false; continue; }
+          if (character === "\\") { escaped = true; continue; }
+          if (character === '"') { valueEnd = index; break; }
+        }
+        const value = decodePartialJsonString(text.slice(valueStart + 1, valueEnd));
+        if (value) next[field] = value;
+      }
+      if (Object.keys(next).length) scheduleStreamPreview(next);
+    };
+    const fail = (error: unknown) => {
+      if (explanationRequestRef.current !== request) return;
+      const failure = error instanceof ArticleExplanationError ? error : new ArticleExplanationError();
+      if (failure.retryAt) cooldown.current = failure;
+      cancelExplanation();
+      setStreamPreview({});
+      setWordExplanationError(failure);
+      setWordExplanationStatus("error");
+    };
+    const timeout = window.setTimeout(() => fail(new ArticleExplanationError("解释生成超时，请重试。")), 35_000);
+    const clearDeadline = () => window.clearTimeout(timeout);
+    controller.signal.addEventListener("abort", clearDeadline, { once: true });
+    void requestArticleExplanation(input, controller.signal, updatePreview).then((result) => {
+      if (explanationRequestRef.current !== request) return;
+      explanationRequestRef.current = null;
+      cancelStreamPreview();
+      setStreamPreview({});
+      // Per mounted article only. Never persist the selected text or a partial stream.
+      const cache = explanations.current;
+      if (cache.size >= 32) cache.delete(cache.keys().next().value!);
+      cache.set(key, result);
+      setWordExplanation(result);
+      setWordExplanationStatus("success");
+    }).catch(fail).finally(clearDeadline);
+  }, [article.locale, cancelExplanation, cancelStreamPreview, scheduleStreamPreview]);
   const selectToken = useCallback((text: string, position: number, context: string, tokenIndex: number, trigger: HTMLElement) => {
     if (selectionHandledRef.current) return;
     const token = { text, position, context, selectionType: "word" as const, tokenStart: tokenIndex, tokenEnd: tokenIndex };
-    const entry = getCommonGlossaryEntry(normalizeToken(text));
+    const word = articleWord(text);
+    if (!word) return;
+    // Start in the activation event so audio unlock never waits for the explanation.
+    void speak(selectionSpeechText(token), position);
+    const entry = localArticleEntry(word);
     setCommonEntry(entry);
     setSelectedToken(token);
     setActiveTool("explain");
     previouslyFocusedRef.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : trigger;
     setToolsOpenState(true);
-    cancelStreamPreview();
-    setStreamPreview({});
-    if (entry) {
+    if (entry && examples?.[entry.headword]?.length) {
+      cancelExplanation();
+      setStreamPreview({});
+      setWordExplanation(null);
+      setWordExplanationError(null);
       setWordExplanationStatus("success");
     } else {
       requestWordExplanation(token);
     }
-  }, [cancelStreamPreview, requestWordExplanation]);
+  }, [cancelExplanation, examples, requestWordExplanation, speak]);
   const handleTextSelection = useCallback((event: MouseEvent<HTMLDivElement>) => {
     // Selecting text inside the translator panel must not start a new sentence lookup.
     if (event.target instanceof Node && toolsRef.current?.contains(event.target)) return;
@@ -611,21 +652,15 @@ export function ArticleReader({ article }: ArticleReaderProps) {
     selectionHandledRef.current = true;
     window.setTimeout(() => { selectionHandledRef.current = false; }, 0);
     selection.removeAllRanges();
-    explanationRequestRef.current?.controller.abort();
-    cancelStreamPreview();
     const context = article.segments.find((segment) => segment.position === position)?.text ?? paragraph.textContent ?? "";
     const token = { text: selectedText, position, context, selectionType: "sentence" as const, tokenStart: range.start, tokenEnd: range.end };
     setCommonEntry(null);
     setSelectedToken(token);
-    setWordExplanation(null);
-    setStreamPreview({});
-    setWordExplanationError("");
-    setWordExplanationStatus("idle");
     setActiveTool("explain");
     previouslyFocusedRef.current = paragraph;
     setToolsOpenState(true);
     requestWordExplanation(token);
-  }, [article.segments, cancelStreamPreview, requestWordExplanation]);
+  }, [article.segments, requestWordExplanation]);
   const startTranslatorDrag = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || toolsPinned || activeTool !== "explain" || window.innerWidth < 1200) return;
     if (event.target instanceof Element && event.target.closest("button")) return;
@@ -660,40 +695,56 @@ export function ArticleReader({ article }: ArticleReaderProps) {
       const phraseSaved = state.savedPhrases.some((item) => item.id === id);
       const highlighted = state.highlights.some((item) => item.id === id);
       const isSentence = selectedToken.selectionType === "sentence";
-      const selectedSpeechActive = speakingPosition === selectedToken.position && speakingText === selectedToken.text;
+      const speechText = selectionSpeechText(selectedToken);
+      const selectedSpeechActive = speakingPosition === selectedToken.position && speakingText === speechText;
       const localMeaning = commonEntry?.meanings.map((item) => item.meaning).join("；");
       const localUsage = commonEntry?.meanings.map((item) => item.usage).join("；");
-      const localExample = commonEntry?.examples.join(" / ");
+      const localExamples = commonEntry && examples?.[commonEntry.headword];
+      const conjugation = wordExplanation?.conjugation;
+      const fallback = !isSentence && wordExplanationStatus === "error" ? dictionary?.[articleWord(selectedToken.text)] : null;
       const meaning = wordExplanation?.meaning ?? streamPreview.meaning ?? (isSentence ? undefined : localMeaning);
       const partOfSpeech = wordExplanation?.partOfSpeech ?? streamPreview.partOfSpeech ?? (isSentence ? undefined : commonEntry?.partOfSpeech);
-      const example = wordExplanation?.example ?? streamPreview.example ?? (isSentence ? undefined : localExample);
       const contextualMeaning = wordExplanation?.contextualMeaning ?? streamPreview.contextualMeaning ?? (isSentence ? undefined : localUsage);
       return <>
-        <div className="article-reader__selected-word"><span>{selectedToken.text}</span><button type="button" aria-label={"朗读 " + selectedToken.text} aria-pressed={selectedSpeechActive} title={selectedSpeechActive ? "停止朗读" : "朗读"} onClick={() => { if (selectedSpeechActive) stopSpeech(); else void speak(selectedToken.text, selectedToken.position); }}><svg aria-hidden="true" viewBox="0 0 24 24"><path d={selectedSpeechActive ? "M7 7h10v10H7z" : "M5 10v4h4l5 4V6l-5 4H5zm12-1.5a5 5 0 0 1 0 7"} /></svg></button></div>
+        <div className="article-reader__selected-word"><span>{selectedToken.text}</span><button type="button" aria-label={"朗读 " + selectedToken.text} aria-pressed={selectedSpeechActive} title={selectedSpeechActive ? "停止朗读" : "朗读"} onClick={() => { if (selectedSpeechActive) stopSpeech(); else void speak(speechText, selectedToken.position); }}><svg aria-hidden="true" viewBox="0 0 24 24"><path d={selectedSpeechActive ? "M7 7h10v10H7z" : "M5 10v4h4l5 4V6l-5 4H5zm12-1.5a5 5 0 0 1 0 7"} /></svg></button></div>
         {selectedSpeechActive ? <p className="article-reader__tool-note" role="status">{speechStarted ? "正在朗读，再点一次停止。" : "正在准备语音，再点一次取消。"}</p> : null}
         {ttsError ? <p className="article-reader__tool-error" role="status">{ttsErrorMessage || "暂时无法朗读，正文阅读不受影响。"}</p> : null}
         <div className="article-reader__explanation-fields">
           {isSentence ? <>
             {meaning ? <div><p className="article-reader__tool-kicker">中文翻译</p><p>{meaning}</p></div> : null}
             {contextualMeaning ? <div><p className="article-reader__tool-kicker">句子解析</p><p><strong>{contextualMeaning}</strong></p></div> : null}
-            {wordExplanation?.example ? <div><p className="article-reader__tool-kicker">参考表达</p><p>{wordExplanation.example}</p></div> : null}
           </> : <>
             {partOfSpeech ? <div><p className="article-reader__tool-kicker">词性</p><p>{partOfSpeech}</p></div> : null}
             {meaning ? <div><p className="article-reader__tool-kicker">基本释义</p><p>{meaning}</p></div> : null}
+            {Array.isArray(fallback) && fallback.length > 0 ? <div><p className="article-reader__tool-kicker">词典释义</p><p>{fallback.join("；")}</p><small>Language Reactor</small></div> : null}
             {contextualMeaning ? <div><p className="article-reader__tool-kicker">本句语境义</p><p><strong>{contextualMeaning}</strong></p></div> : null}
-            {example ? <div><p className="article-reader__tool-kicker">例句</p><p>{example}</p></div> : null}
-            {commonEntry?.collocations.length ? <div><p className="article-reader__tool-kicker">常见搭配</p><p>{commonEntry.collocations.join("、")}</p></div> : null}
-            {commonEntry?.cefr ? <div><p className="article-reader__tool-kicker">难度</p><p>{commonEntry.cefr}</p></div> : null}
+            {conjugation ? <>
+              <div><p className="article-reader__tool-kicker">动词原形</p><p lang="es"><strong>{conjugation.infinitive}</strong></p></div>
+              <div><p className="article-reader__tool-kicker">为什么这样变位</p><p>{conjugation.reason}</p></div>
+            </> : null}
           </>}
+          {wordExplanation ? <div>
+            <p className="article-reader__tool-kicker">{isSentence ? "参考表达" : "例句"}</p>
+            <p lang="es">{wordExplanation.example}</p>
+            <p lang="zh-Hans">{wordExplanation.exampleTranslation}</p>
+          </div> : localExamples?.length ? <div>
+            <p className="article-reader__tool-kicker">例句</p>
+            {localExamples.map((example) => <GlossaryExample key={example.sentenceId} example={example} />)}
+          </div> : null}
+          {commonEntry?.collocations.length ? <div><p className="article-reader__tool-kicker">常见搭配</p><p>{commonEntry.collocations.join("、")}</p></div> : null}
+          {commonEntry?.cefr ? <div><p className="article-reader__tool-kicker">难度</p><p>{commonEntry.cefr}</p></div> : null}
         </div>
         {wordExplanationStatus === "loading" ? <p className="article-reader__tool-note" role="status" aria-live="polite">正在生成解释……</p> : null}
-        {wordExplanationStatus === "error" ? <div role="alert"><p className="article-reader__tool-note">{wordExplanationError || "解释暂时无法生成，请稍后重试。"}</p><button className="secondary-action" type="button" onClick={() => requestWordExplanation(selectedToken)}>重试解释</button></div> : null}
+        {wordExplanationError ? <div>
+          <p role="alert" className="article-reader__tool-note">{wordExplanationError.message}</p>
+          {wordExplanationError.retryable ? <ExplanationRetry key={wordExplanationError.retryAt} retryAt={wordExplanationError.retryAt} onRetry={() => requestWordExplanation(selectedToken)} /> : null}
+        </div> : null}
         <div className="article-reader__tool-actions"><button className="secondary-action" type="button" aria-pressed={phraseSaved} onClick={toggleSavedPhrase}>{phraseSaved ? "已保存" : "保存词语"}</button><button className="secondary-action" type="button" aria-pressed={highlighted} onClick={toggleHighlight}>{highlighted ? "取消高亮" : "高亮"}</button></div>
       </>;
     }
     if (activeTool === "saved") {
       const items = [...state.savedPhrases, ...state.highlights.map((item) => ({ ...item, id: "highlight-" + item.id, text: item.text + "（高亮）" }))];
-      return <><button className="article-reader__save-article" type="button" aria-pressed={state.saved} onClick={() => { setState((previous) => ({ ...previous, saved: !previous.saved })); setStatus(state.saved ? "已取消收藏本文。" : "已收藏本文。"); }}>{state.saved ? "已收藏本文" : "收藏本文"}</button>{items.length ? <ul className="article-reader__saved-list">{items.map((item) => <li key={item.id}><span>{item.text}</span><button type="button" onClick={() => document.querySelector<HTMLElement>("[data-reader-position=\"" + item.position + "\"]")?.scrollIntoView({ block: "center" })}>跳转</button></li>)}</ul> : <p className="article-reader__tool-note">尚未保存词语或高亮。</p>}<Link className="text-link article-reader__saved-library-link" href="/read/saved-items">打开已保存词句书架 <span aria-hidden="true">→</span></Link><label className="article-reader__note-field"><span>个人笔记</span><textarea value={state.note} onChange={(event) => setState((previous) => ({ ...previous, note: event.target.value.slice(0, 2_000) }))} placeholder="可以写中文或西语……" aria-label="文章个人笔记" /></label><button className="secondary-action" type="button" onClick={() => setStatus("笔记已保存在阅读状态中。")}>保存笔记</button></>;
+      return <><button className="article-reader__save-article" type="button" aria-pressed={state.saved} onClick={() => { setState((previous) => ({ ...previous, saved: !previous.saved })); setStatus(state.saved ? "已取消收藏本文。" : "已收藏本文。"); }}>{state.saved ? "已收藏本文" : "收藏本文"}</button>{items.length ? <ul className="article-reader__saved-list">{items.map((item) => <li key={item.id}><span>{item.text}</span><button type="button" onClick={() => scrollReaderPosition(item.position)}>跳转</button></li>)}</ul> : <p className="article-reader__tool-note">尚未保存词语或高亮。</p>}<Link className="text-link article-reader__saved-library-link" href="/read/saved-items">打开已保存词句书架 <span aria-hidden="true">→</span></Link><label className="article-reader__note-field"><span>个人笔记</span><textarea value={state.note} onChange={(event) => setState((previous) => ({ ...previous, note: event.target.value.slice(0, 2_000) }))} placeholder="可以写中文或西语……" aria-label="文章个人笔记" /></label><button className="secondary-action" type="button" onClick={() => setStatus("笔记已保存在阅读状态中。")}>保存笔记</button></>;
     }
     return <><section className="article-reader__voice-settings" aria-labelledby="read-aloud-voice-title"><div className="article-reader__voice-settings-heading"><h3 id="read-aloud-voice-title">Serene Woman 女声</h3></div><button type="button" className="article-reader__voice-preview" aria-label="试听 Serene Woman 女声" disabled={speakingPosition !== null} onClick={() => void speak("Hola, esta es una muestra de la voz seleccionada.", "voice-preview")}>试听</button></section><label className="article-reader__setting"><span>字号</span><select aria-label="字号" value={settings.fontSize} onChange={(event) => updateSetting("fontSize", event.target.value as ReaderSettings["fontSize"])}><option value="default">标准</option><option value="large">大字</option></select></label><label className="article-reader__setting"><span>行距</span><select aria-label="行距" value={settings.lineHeight} onChange={(event) => updateSetting("lineHeight", event.target.value as ReaderSettings["lineHeight"])}><option value="default">舒适</option><option value="relaxed">宽松</option></select></label><label className="article-reader__setting"><span>正文宽度</span><select aria-label="正文宽度" value={settings.width} onChange={(event) => updateSetting("width", event.target.value as ReaderSettings["width"])}><option value="narrow">专注</option><option value="wide">宽屏</option></select></label><label className="article-reader__setting"><span>背景</span><select aria-label="阅读背景" value={settings.theme} onChange={(event) => updateSetting("theme", event.target.value as ReaderSettings["theme"])}><option value="light">浅色</option><option value="dim">柔和</option></select></label><label className="article-reader__setting"><span>朗读速度</span><select aria-label="TTS 速度" value={settings.ttsRate} onChange={(event) => updateSetting("ttsRate", Number(event.target.value))}><option value="0.7">慢速</option><option value="0.88">较慢</option><option value="1">标准</option><option value="1.05">稍快</option></select></label></>;
   };

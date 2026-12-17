@@ -319,7 +319,13 @@ podcast publisher 在播放校验未过期时调用 `media` application/reposito
 
 `reading` 模块拥有用户阅读私有数据，Route Handler 只负责会话验证、Zod 输入校验和协议转换，application 调用 `ReadingRepository` 完成事务写入。文章正文仍由 `content` 模块的已发布版本提供；阅读表只引用 `article_versions.id` 和内容哈希，不复制公共正文。
 
-词语解释通过 `WordExplanationProvider` 走服务端 provider 边界。`POST /api/v1/read/word-explanation` 接受选中的词语或句子、当前段落上下文、文章语言和 `selectionType`（`word`/`sentence`）；服务端优先从 `content/glossary/es-zh-common-v1.json` 命中已审核的常用词条，未命中时使用 `MINIMAX_API_KEY` 调用 MiniMax M3。MiniMax 请求使用 `stream: true`，Route 以 `application/x-ndjson` 发送 `delta`、最终经完整 Schema 校验的 `done`，浏览器可逐步显示字段；不支持流式 provider 时保留一次性 JSON fallback。浏览器不会接触供应商密钥，阅读器只渲染固定解释字段；句子选择通过拖选正文后立即触发，不在 Explain 面板重复展示上下文。解释结果是临时阅读辅助，不写入 `evidence_events`、`mastery`、`confidence` 或角色记忆；超时、限流、取消、断流和供应商失败只返回稳定错误，正文阅读与本地 glossary fallback 不受影响。
+正文点击或键盘激活单词时，阅读器在该次操作内通过 ADR-0019 的播放器按当前语速朗读一次，同时打开解释。朗读只使用去掉首尾标点的所点词形，保留大小写和重音。新词替换旧播放，面板可停止或重播。拖选句子、解释重试和流式更新均不触发自动朗读。
+
+阅读器先查已审核的常用词表。文章页只附带正文中相关词目的 Tatoeba 双语例句，每词最多两对，展示原文与译文的来源、作者和许可。常用词缺少双语例句、动词变位、可能兼作动词的词形、未命中的单词及拖选句子使用既有鉴权 `POST /api/v1/read/word-explanation`。文章请求附带 `detail: "article"`、选区、语言、`selectionType` 和语境。单词在段中以 ⟦…⟧ 标出所点位置，长段仅发送含该位置的至多 2,000 个字符。仅服务端的 `WordExplanationProvider` 使用 MiniMax 密钥。
+
+文章解释在一次响应中返回西语 `example`、对应中文 `exampleTranslation` 和可空的 `conjugation`。有明确变位时提供不定式 `infinitive` 及结合原句人称、时态、语气等线索的中文 `reason`。非动词、不定式、句子和不确定的词形不展示变位。未指定文章模式的调用保留原协议。浏览器可预览 NDJSON 的词性和释义，例句与变位只展示通过校验的 `done` 或完整 JSON 结果。相同选区、上下文、语言与类型共用进行中的请求。每次打开文章只在组件内存保留最近生成的 32 条完整结果，切换到本地词条也会取消旧请求。解释不写入能力证据、画像或角色记忆。
+
+文章解释覆盖 HTTP 429 和生成过程中返回的限流事件。服务端以 `RATE_LIMITED` 和 `error.details.retryAfterSeconds` 表达等待时间，普通 HTTP 429 同时带 `Retry-After` 头。有效等待时间按秒或 HTTP 日期计算，最多一天，缺省 5 秒。已打开的 NDJSON 流通过 `type: "error"` 返回相同字段。明确的供应商额度耗尽映射为 `PROVIDER_UNAVAILABLE`、`retryable: false` 和 `details.reason: "quota_exhausted"`。不向客户端转发上游错误原文。阅读器在等待期内仍可查常用词、看已有解释，倒计时结束后允许手动重试。额度耗尽时隐藏立即重试，按服务端给出的等待时间暂停新请求，未指定时等待 60 秒，之后再次选词可重新查询。页面不自动重发请求。
 
 角色对话通过 `CharacterReplyProvider` 走同一服务端 provider 边界。`POST /api/v1/conversations/:characterId/stream` 只把服务端隐私过滤后的角色事实、关系摘要、可读记忆、最近消息、当前用户消息和由最近历史派生的 `alreadyGreetedToday` 交给所选 provider；内部输入 DTO、输出 DTO、错误码和观测字段不随供应商变化。默认仍使用已配置的 MiniMax adapter；只有显式设置 `CONVERSATION_PROVIDER=openai` 且存在服务端 `OPENAI_API_KEY` 时才启用 OpenAI Responses adapter，模型由 `OPENAI_CONVERSATION_MODEL` 指定。模型只返回自然语言消息，应用层继续负责 NDJSON `meta/delta/done`、generation 竞态、取消、完整消息持久化和记忆提取。超时、限流、鉴权、响应损坏或网络失败使用统一错误分类并写入脱敏观测，只发送失败事件，不生成 fallback 角色文本，也不提交完整助手消息或关系记忆；安全门禁拒绝时最多进行一次更严格的 provider 重生成，第二次仍越界则发送失败事件。语言纯度属于安全门禁：回复含汉字、假名或谚文时走同一条拒绝路径，只有用户本轮显式要求其他语言才放行；主动消息没有用户请求可以证明切换，因此由 `isProactiveMessageSafe` 强制纯西语，命中即整条候选失败并记录 `safety-gate`。只有完全没有配置真实 provider 的本地/测试环境才使用确定性回复。供应商不会写入证据、画像或关系记忆，日志不保存 prompt、原始响应或私密正文。角色是否可进入该流程由已发布人物版本和 `CharacterRuntimePolicy` 决定，不能由静态角色目录或客户端 `characterKey` 绕过。
 

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spanish.local/contracts/v1/word-explanation-response.schema.json",
+  "title": "Word or sentence explanation response v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "data"],
+  "properties": {
+    "apiVersion": { "const": "v1" },
+    "data": {
+      "oneOf": [
+        { "type": "object", "$ref": "#/$defs/base", "unevaluatedProperties": false },
+        { "$ref": "#/$defs/article" }
+      ]
+    }
+  },
+  "$defs": {
+    "base": {
+      "type": "object",
+      "required": ["partOfSpeech", "meaning", "contextualMeaning", "example", "provider", "modelVersion", "providerRequestId", "latencyMs", "estimatedCostMicros"],
+      "properties": {
+        "partOfSpeech": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "\\S" },
+        "meaning": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+        "contextualMeaning": { "type": "string", "minLength": 1, "maxLength": 700, "pattern": "\\S" },
+        "example": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+        "provider": { "enum": ["minimax", "fake"] },
+        "modelVersion": { "type": "string" },
+        "providerRequestId": { "type": ["string", "null"] },
+        "latencyMs": { "type": "number", "minimum": 0 },
+        "estimatedCostMicros": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "article": {
+      "description": "Required for article detail. The Chinese translation accompanies this exact Spanish example.",
+      "type": "object",
+      "$ref": "#/$defs/base",
+      "unevaluatedProperties": false,
+      "required": ["exampleTranslation", "conjugation"],
+      "properties": {
+        "exampleTranslation": { "$ref": "#/$defs/chinese" },
+        "conjugation": {
+          "description": "Explain why the selected verb takes this form in context. Null for sentence selections and words without conjugation.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["infinitive", "reason"],
+          "properties": {
+            "infinitive": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^(?:ir|[a-záéíóúüñ]+(?:ar|er|ir|ír))(?:se)?$" },
+            "reason": { "$ref": "#/$defs/chinese" }
+          }
+        }
+      }
+    },
+    "chinese": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\p{Script=Han}" }
+  }
+}

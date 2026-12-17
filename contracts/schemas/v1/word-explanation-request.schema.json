@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spanish.local/contracts/v1/word-explanation-request.schema.json",
+  "title": "Word or sentence explanation request v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["word", "context", "locale"],
+  "properties": {
+    "word": { "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "\\S" },
+    "context": { "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "\\S" },
+    "locale": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "\\S" },
+    "selectionType": { "enum": ["word", "sentence"], "default": "word" },
+    "detail": { "const": "article", "description": "Require the translated example and the conjugation field in the completed explanation." }
+  },
+  "if": { "properties": { "selectionType": { "const": "word" } } },
+  "then": { "properties": { "word": { "type": "string", "maxLength": 120 } } }
+}

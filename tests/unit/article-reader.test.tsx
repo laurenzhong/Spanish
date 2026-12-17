@@ -5,7 +5,7 @@ vi.mock("@/src/modules/providers/tts/read-aloud", async (importOriginal) => {
   return { ...actual, createReadAloud: readAloudFake.create };
 });
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +14,7 @@ import { ArticleReader } from "@/app/(product)/read/article/[articleId]/article-
 import { BundleArticleRepository } from "@/src/modules/content/repositories";
 import { getArticle } from "@/src/modules/content/application";
 import type { ContentBundle } from "@/src/modules/content/schemas";
+import { articleDictionary, articleWordContext, localArticleEntry } from "@/src/modules/reading/domain/article-dictionary";
 
 const publishedBundle = (): ContentBundle => {
   const source = structuredClone(bundle) as unknown as ContentBundle;
@@ -24,6 +25,11 @@ const publishedBundle = (): ContentBundle => {
     source: { ...source.articles[0].source, copyrightStatus: "cleared" },
   };
   return source;
+};
+
+const cafeExamples = {
+  "café": [{ text: "Prefiero café.", translation: "我更喜欢咖啡。", sentenceId: 1288279, translationId: 334987,
+    sentenceOwner: "enteka", translationOwner: "fucongcong", sentenceLicense: "CC BY 2.0 FR", translationLicense: "CC BY 2.0 FR" }],
 };
 
 const nativeSpeechSynthesis = window.speechSynthesis;
@@ -161,7 +167,7 @@ describe("normalized article reader", () => {
     const result = await getArticle(new BundleArticleRepository(publishedBundle()), "article.sueno-first-cafe@1");
     if (!result.article) throw new Error("fixture article not found");
     const user = userEvent.setup();
-    render(<ArticleReader article={result.article} />);
+    render(<ArticleReader article={result.article} examples={cafeExamples} />);
 
     expect(screen.queryByRole("button", { name: "解释" })).not.toBeInTheDocument();
     expect(screen.queryByText("点击正文中的词语查看语境解释。")).not.toBeInTheDocument();
@@ -172,6 +178,9 @@ describe("normalized article reader", () => {
     await user.click(café);
     expect(screen.getByRole("dialog", { name: "解释" })).toBeInTheDocument();
     expect(screen.getByText("咖啡这种饮料；咖啡馆")).toBeInTheDocument();
+    expect(screen.getByText("Prefiero café.")).toBeVisible();
+    expect(screen.getByText("我更喜欢咖啡。")).toBeVisible();
+    expect(screen.getByRole("link", { name: "译者 fucongcong" })).toHaveAttribute("href", "https://tatoeba.org/en/sentences/show/334987");
     expect(screen.queryByText("还没有配置 Spanish → Chinese 词典。")).not.toBeInTheDocument();
   });
 
@@ -184,7 +193,7 @@ describe("normalized article reader", () => {
           partOfSpeech: "名词",
           meaning: "咖啡",
           contextualMeaning: "这里指见面的咖啡馆。",
-          example: "Nos vemos en el café.",
+          example: "Nos vemos en el café.", exampleTranslation: "我们在咖啡馆见。", conjugation: null,
           provider: "minimax",
           modelVersion: "MiniMax-M3",
           providerRequestId: "request-1",
@@ -207,6 +216,9 @@ describe("normalized article reader", () => {
     expect(screen.getByText("基本释义")).toBeInTheDocument();
     expect(screen.getByText("本句语境义")).toBeInTheDocument();
     expect(screen.getByText("例句")).toBeInTheDocument();
+    expect(screen.getByText("Nos vemos en el café.")).toHaveAttribute("lang", "es");
+    expect(screen.getByText("我们在咖啡馆见。")).toHaveAttribute("lang", "zh-Hans");
+    expect(screen.queryByText("动词原形")).not.toBeInTheDocument();
     expect(screen.queryByText(/^上下文：/u)).not.toBeInTheDocument();
     expect(screen.queryByText("正在使用 MiniMax M3 生成解释……")).not.toBeInTheDocument();
     expect(within(screen.getByRole("dialog", { name: "解释" })).queryByRole("button", { name: "朗读全文" })).not.toBeInTheDocument();
@@ -214,6 +226,163 @@ describe("normalized article reader", () => {
       "/api/v1/read/word-explanation",
       expect.objectContaining({ method: "POST", body: expect.stringContaining("cafetería") }),
     );
+  });
+
+  it("uses the clicked occurrence to distinguish two readings of the same form", async () => {
+    const { article } = await getArticle(new BundleArticleRepository(publishedBundle()), "article.sueno-first-cafe@1");
+    if (!article) throw new Error("fixture article not found");
+    const context = "Marta fue al cine. La película fue divertida.";
+    const explanations = [
+      { infinitive: "ir", reason: "主语 Marta 是第三人称单数，去电影院是已经结束的动作，所以用简单过去时 fue。" },
+      { infinitive: "ser", reason: "主语 la película 是第三人称单数，这里用简单过去时评价看完的电影。" },
+    ];
+    const explain = vi.fn(async () => Response.json({ data: {
+      partOfSpeech: "动词", meaning: "去", contextualMeaning: "去电影院", example: "Fue al cine.",
+      exampleTranslation: "她去了电影院。", conjugation: explanations[0],
+    } }));
+    const requests: unknown[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (!String(input).includes("word-explanation")) return new Response(null, { status: 401 });
+      requests.push(JSON.parse(String(init?.body)));
+      return explain();
+    });
+    render(<ArticleReader article={{ ...article, segments: [{ position: 0, text: context }] }} />);
+    const [first, second] = screen.getAllByRole("button", { name: "fue" });
+    await userEvent.click(first);
+    expect(await screen.findByText("ir")).toBeVisible();
+    expect(screen.getByText(explanations[0].reason)).toBeVisible();
+    expect(screen.getByText("她去了电影院。")).toBeVisible();
+    expect(requests[0]).toMatchObject({ detail: "article", word: "fue", context: "Marta ⟦fue⟧ al cine. La película fue divertida." });
+    explain.mockResolvedValueOnce(Response.json({ data: {
+      partOfSpeech: "动词", meaning: "是", contextualMeaning: "电影很有趣", example: "La película fue divertida.",
+      exampleTranslation: "电影很有趣。", conjugation: explanations[1],
+    } }));
+    await userEvent.click(second);
+    expect(await screen.findByText("ser")).toBeVisible();
+    expect(screen.getByText(explanations[1].reason)).toBeVisible();
+    expect(screen.queryByText(explanations[0].reason)).not.toBeInTheDocument();
+    expect(requests[1]).toMatchObject({ word: "fue", context: "Marta fue al cine. La película ⟦fue⟧ divertida." });
+    await userEvent.click(first);
+    expect(await screen.findByText("ir")).toBeVisible();
+    expect(explain).toHaveBeenCalledTimes(2);
+    expect(speech.attempts.map(({ text }) => text)).toEqual(["fue", "fue", "fue"]);
+  });
+
+  it("keeps the selected occurrence in long paragraphs and avoids guessing from glossary forms", () => {
+    const context = articleWordContext("Antes ".repeat(500) + "trabajo aquí.", 1_000);
+    expect(context.length).toBeLessThanOrEqual(2_000);
+    expect(context).toContain("⟦trabajo⟧ aquí.");
+    for (const word of ["fue", "tiene", "trabajo", "cómo"]) expect(localArticleEntry(word)).toBeNull();
+    expect(localArticleEntry("tener")?.headword).toBe("tener");
+    expect(localArticleEntry("cafés")?.headword).toBe("café");
+  });
+
+  it("sends just the article's exact dictionary matches and preserves accents", () => {
+    const dictionary = articleDictionary([{ text: "¿TÉ? Té, cafeteri\u0301a. constructor" }], {
+      "té": ["茶"], te: ["你"], "cafetería": ["咖啡馆"], sol: ["太阳"],
+    });
+    expect(dictionary).toStrictEqual({ "té": ["茶"], "cafetería": ["咖啡馆"] });
+    expect(articleDictionary([{ text: "Hola." }], {})).toEqual({});
+  });
+
+  it.each(["stream", "http"])("keeps dictionary meanings available during a %s rate limit and retries only on demand", async (kind) => {
+    const { article } = await getArticle(new BundleArticleRepository(publishedBundle()), "article.sueno-first-cafe@1");
+    if (!article) throw new Error("fixture article not found");
+    const error = { code: "RATE_LIMITED", message: "AI 解释服务繁忙，请稍后重试。", retryable: true };
+    const limited = kind === "stream"
+      ? new Response(JSON.stringify({ type: "error", error: { ...error, details: { retryAfterSeconds: 7 } } }) + "\n", { headers: { "content-type": "application/x-ndjson" } })
+      : Response.json({ error }, { status: 429, headers: { "retry-after": "7" } });
+    const success = { partOfSpeech: "名词", meaning: "咖啡馆", contextualMeaning: "这里是校园咖啡馆。", example: "Una cafetería.", exampleTranslation: "一家咖啡馆。", conjugation: null };
+    const explain = vi.fn().mockResolvedValueOnce(limited).mockResolvedValueOnce(Response.json({ data: success }));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => String(input).includes("word-explanation") ? explain() : new Response(null, { status: 401 }));
+    vi.useFakeTimers();
+    try {
+      render(<ArticleReader article={article} examples={cafeExamples} dictionary={{ "cafetería": ["咖啡馆", "咖啡厅"] }} />);
+      const word = screen.getByRole("button", { name: "cafetería" });
+      await act(async () => { fireEvent.click(word); });
+      expect(screen.getByText("词典释义")).toBeVisible();
+      expect(screen.getByText("咖啡馆；咖啡厅")).toBeVisible();
+      expect(screen.queryByText("本句语境义")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /重试解释/ })).toBeDisabled();
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "café." })); });
+      expect(screen.getByText("咖啡这种饮料；咖啡馆")).toBeVisible();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      await act(async () => { fireEvent.click(word); await vi.advanceTimersByTimeAsync(6_000); });
+      expect(screen.getByRole("button", { name: /重试解释/ })).toBeDisabled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(explain).toHaveBeenCalledTimes(1);
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "重试解释" })); });
+      expect(screen.getByText("这里是校园咖啡馆。")).toBeVisible();
+      expect(screen.queryByText("词典释义")).not.toBeInTheDocument();
+      expect(speech.attempts.map(({ text }) => text)).toEqual(["cafetería", "café", "cafetería"]);
+      fireEvent.keyDown(document, { key: "Escape" });
+      fireEvent.click(word);
+      expect(screen.getByText("这里是校园咖啡馆。")).toBeVisible();
+      expect(explain).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shares an in-flight selection and discards its late limit when a pinned reader selects a glossary word", async () => {
+    const { article } = await getArticle(new BundleArticleRepository(publishedBundle()), "article.sueno-first-cafe@1");
+    if (!article) throw new Error("fixture article not found");
+    let resolve!: (response: Response) => void;
+    const pending = new Promise<Response>((accept) => { resolve = accept; });
+    const explain = vi.fn<(signal?: AbortSignal | null) => Promise<Response>>().mockReturnValue(pending);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => String(input).includes("word-explanation") ? explain(init?.signal) : new Response(null, { status: 401 }));
+    const user = userEvent.setup();
+    render(<ArticleReader article={article} examples={cafeExamples} />);
+    const word = screen.getByRole("button", { name: "cafetería" });
+    await user.dblClick(word);
+    expect(speech.attempts.map(({ text }) => text)).toEqual(["cafetería", "cafetería"]);
+    expect(explain).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "固定翻译器" }));
+    await user.click(screen.getByRole("button", { name: "café." }));
+    expect(speech.attempts.at(-1)?.text).toBe("café");
+    expect(screen.getByRole("button", { name: "朗读 café." })).toHaveAttribute("aria-pressed", "true");
+    expect(explain.mock.calls[0][0]?.aborted).toBe(true);
+    await act(async () => resolve(Response.json({ error: { code: "RATE_LIMITED", message: "旧请求" } }, { status: 429 })));
+    expect(screen.getByText("咖啡这种饮料；咖啡馆")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("uses the dictionary for a second word while quota is exhausted and never treats it as sentence analysis", async () => {
+    const { article } = await getArticle(new BundleArticleRepository(publishedBundle()), "article.sueno-first-cafe@1");
+    if (!article) throw new Error("fixture article not found");
+    const quota = { code: "PROVIDER_UNAVAILABLE", message: "解释额度已用完。", details: { reason: "quota_exhausted", retryAfterSeconds: 180 }, retryable: false };
+    const explain = vi.fn(async () => Response.json({ error: quota }, { status: 503 }));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => String(input).includes("word-explanation") ? explain() : new Response(null, { status: 401 }));
+    render(<ArticleReader article={article} dictionary={{ "cafetería": ["咖啡馆"], campus: ["校园"] }} />);
+    await userEvent.click(screen.getByRole("button", { name: "cafetería" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(quota.message);
+    expect(screen.queryByRole("button", { name: /重试解释/ })).not.toBeInTheDocument();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
+    fireEvent.click(screen.getAllByRole("button", { name: "campus" })[0]);
+    expect(screen.getByText("校园")).toBeVisible();
+    const paragraph = document.querySelector<HTMLElement>('[data-reader-position="0"]')!;
+    const tokens = within(paragraph).getAllByRole("button");
+    vi.spyOn(window, "getSelection").mockReturnValue({
+      anchorNode: tokens[0].firstChild, focusNode: tokens[2].firstChild,
+      toString: () => "Después de clase", removeAllRanges: vi.fn(),
+    } as unknown as Selection);
+    fireEvent.mouseUp(paragraph);
+    expect(screen.getByRole("alert")).toHaveTextContent(quota.message);
+    expect(screen.queryByText("词典释义")).not.toBeInTheDocument();
+    expect(screen.queryByText("句子解析")).not.toBeInTheDocument();
+    expect(explain).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears partial text and allows manual retry if a stream ends without done", async () => {
+    const { article } = await getArticle(new BundleArticleRepository(publishedBundle()), "article.sueno-first-cafe@1");
+    if (!article) throw new Error("fixture article not found");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => String(input).includes("word-explanation")
+      ? new Response(JSON.stringify({ type: "delta", text: '{"meaning":"未完成的解释"' }), { headers: { "content-type": "application/x-ndjson" } })
+      : new Response(null, { status: 401 }));
+    render(<ArticleReader article={article} />);
+    await userEvent.click(screen.getByRole("button", { name: "cafetería" }));
+    expect(await screen.findByRole("button", { name: "重试解释" })).toBeEnabled();
+    expect(screen.queryByText("未完成的解释")).not.toBeInTheDocument();
   });
 
   it("renders streamed explanation text before the final done event", async () => {
@@ -235,12 +404,14 @@ describe("normalized article reader", () => {
     await waitFor(() => expect(controller).toBeDefined());
     expect(screen.getAllByText(/正在生成/u)).toHaveLength(1);
     expect(screen.getByText("正在生成解释……")).toHaveAttribute("role", "status");
+    expect(speech.attempts).toMatchObject([{ text: "cafetería" }]);
     controller?.enqueue(encoder.encode(JSON.stringify({ type: "delta", text: '{"meaning":"咖' }) + "\n"));
     await waitFor(() => expect(screen.getByText("咖")).toBeInTheDocument());
     controller?.enqueue(encoder.encode(JSON.stringify({ type: "delta", text: '啡","partOfSpeech":"名词","contextualMeaning":"这里指咖啡馆。","example":"Voy a la cafetería."' }) + "\n"));
-    controller?.enqueue(encoder.encode(JSON.stringify({ type: "done", explanation: { partOfSpeech: "名词", meaning: "咖啡", contextualMeaning: "这里指咖啡馆。", example: "Voy a la cafetería.", provider: "minimax", modelVersion: "MiniMax-M3", providerRequestId: null, latencyMs: 1, estimatedCostMicros: null } }) + "\n"));
+    controller?.enqueue(encoder.encode(JSON.stringify({ type: "done", explanation: { partOfSpeech: "名词", meaning: "咖啡", contextualMeaning: "这里指咖啡馆。", example: "Voy a la cafetería.", exampleTranslation: "我去咖啡馆。", conjugation: null, provider: "minimax", modelVersion: "MiniMax-M3", providerRequestId: null, latencyMs: 1, estimatedCostMicros: null } }) + "\n"));
     controller?.close();
     await waitFor(() => expect(screen.getByText("这里指咖啡馆。")).toBeInTheDocument());
+    expect(speech.attempts).toHaveLength(1);
   });
 
   it("offers sentence explanation for a dragged text selection", async () => {
@@ -252,7 +423,7 @@ describe("normalized article reader", () => {
           partOfSpeech: "句子",
           meaning: "下课后，玛尔塔走进校园里的咖啡馆。",
           contextualMeaning: "这句话交代了人物进入咖啡馆的时间、地点和原因。",
-          example: "Después de clase, voy a una cafetería.",
+          example: "Después de clase, voy a una cafetería.", exampleTranslation: "下课后，我去一家咖啡馆。", conjugation: null,
           provider: "minimax",
           modelVersion: "MiniMax-M3",
           providerRequestId: "request-sentence-1",
@@ -277,12 +448,15 @@ describe("normalized article reader", () => {
     vi.spyOn(window, "getSelection").mockReturnValue(selection);
     if (!paragraph) throw new Error("article paragraph missing");
     fireEvent.mouseUp(paragraph);
+    fireEvent.click(tokens[2]);
+    expect(speech.attempts).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "解析所选句子" })).not.toBeInTheDocument();
     expect(screen.queryAllByText("点击下方按钮解析")).toHaveLength(0);
     expect(tokens.slice(0, 3).every((token) => token.classList.contains("is-translation-selection"))).toBe(true);
     await waitFor(() => expect(screen.getByText("这句话交代了人物进入咖啡馆的时间、地点和原因。")).toBeInTheDocument());
     const requestBody = JSON.parse(String(fetchMock.mock.calls.find(([input]) => String(input).includes("word-explanation"))?.[1]?.body)) as { word?: string; selectionType?: string };
     expect(requestBody).toMatchObject({ word: "clase, Marta entra en", selectionType: "sentence" });
+    expect(screen.getByText("下课后，我去一家咖啡馆。")).toBeVisible();
   });
 
   it("keeps a sentence selection that ends on the whitespace between words", async () => {
@@ -294,7 +468,7 @@ describe("normalized article reader", () => {
           partOfSpeech: "句子",
           meaning: "下课后，玛尔塔走进校园里的咖啡馆。",
           contextualMeaning: "整句仍然可以被解析，即使拖选停在词间空白。",
-          example: "Después de clase, voy a una cafetería.",
+          example: "Después de clase, voy a una cafetería.", exampleTranslation: "下课后，我去一家咖啡馆。", conjugation: null,
           provider: "minimax",
           modelVersion: "MiniMax-M3",
           providerRequestId: "request-whitespace-boundary",
@@ -337,7 +511,7 @@ describe("normalized article reader", () => {
           partOfSpeech: "句子",
           meaning: "松手落在段落外也必须解析整句。",
           contextualMeaning: "段落之间的空白与页边距同样属于拖选手势。",
-          example: "Después de clase, voy a una cafetería.",
+          example: "Después de clase, voy a una cafetería.", exampleTranslation: "下课后，我去一家咖啡馆。", conjugation: null,
           provider: "minimax",
           modelVersion: "MiniMax-M3",
           providerRequestId: "request-outside-paragraph",
@@ -373,7 +547,7 @@ describe("normalized article reader", () => {
           partOfSpeech: "句子",
           meaning: "反向跨段拖选时解析起点段落。",
           contextualMeaning: "鼠标按下的段落决定解析目标。",
-          example: "Después de clase, voy a una cafetería.",
+          example: "Después de clase, voy a una cafetería.", exampleTranslation: "下课后，我去一家咖啡馆。", conjugation: null,
           provider: "minimax",
           modelVersion: "MiniMax-M3",
           providerRequestId: "request-cross-paragraph",

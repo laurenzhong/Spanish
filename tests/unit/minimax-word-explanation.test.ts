@@ -21,6 +21,21 @@ const sentenceInput: WordExplanationInput = {
   selectionType: "sentence",
 };
 
+const articleInput: WordExplanationInput = {
+  word: "fue", context: "Marta ⟦fue⟧ a clase ayer.", locale: "es-ES", selectionType: "word", detail: "article",
+};
+const articleResult = {
+  partOfSpeech: "动词",
+  meaning: "去",
+  contextualMeaning: "玛尔塔昨天去上课了。",
+  example: "Mi amiga fue a Madrid.",
+  exampleTranslation: "我朋友去了马德里。",
+  conjugation: {
+    infinitive: "ir",
+    reason: "a clase 表示去向，所以用 ir。主语 Marta 是第三人称单数，ayer 表明动作已结束，用直陈式简单过去时。",
+  },
+};
+
 function response(body: unknown, status = 200, headers: HeadersInit = { "x-request-id": "mmx-word-123" }): Response {
   return new Response(JSON.stringify(body), { status, headers });
 }
@@ -48,6 +63,95 @@ function successResponse() {
 }
 
 describe("MiniMaxWordExplanationProvider", () => {
+  it("requests a bilingual example and the selected verb's contextual conjugation in one article call", async () => {
+    let request: RequestInit | undefined;
+    const fetchImplementation = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      request = init;
+      return response({ content: [{ type: "text", text: JSON.stringify(articleResult) }] });
+    });
+    const provider = new MiniMaxWordExplanationProvider({ apiKey: "test-key", fetchImplementation });
+    await expect(provider.explain(articleInput)).resolves.toMatchObject({ ...articleResult, provider: "minimax" });
+    expect(fetchImplementation).toHaveBeenCalledOnce();
+    const body = JSON.parse(String(request?.body));
+    expect(body.system).toContain("exampleTranslation");
+    expect(body.system).toContain("infinitive");
+    expect(body.system).toContain("reason");
+    expect(body.system).toContain("⟦");
+    expect(JSON.parse(body.messages[0].content[0].text)).toMatchObject({
+      word: "fue", context: articleInput.context, selectionType: "word",
+    });
+  });
+
+  it("only completes a streamed article explanation with a validated bilingual pair", async () => {
+    const result = {
+      partOfSpeech: "动词", meaning: "笑", contextualMeaning: "安娜很爱笑。",
+      example: "Se ríe mucho.", exampleTranslation: "她很爱笑。",
+      conjugation: { infinitive: "reírse", reason: "Ana 是单数主语，描述现在的习惯，用直陈式现在时第三人称单数。" },
+    };
+    const payload = JSON.stringify(result);
+    const provider = new MiniMaxWordExplanationProvider({
+      apiKey: "test-key",
+      fetchImplementation: async () => streamResponse([
+        'data: {"type":"content_block_delta","delta":{"type":"thinking_delta","text":"PRIVATE_REASONING"}}\n\n',
+        ...[payload.slice(0, 30), payload.slice(30)].map((text) =>
+          "data: " + JSON.stringify({ type: "content_block_delta", delta: { type: "text_delta", text } }) + "\n\n"),
+        'data: {"type":"message_stop"}\n\n',
+      ]),
+    });
+    const events = [];
+    for await (const event of provider.explainStream({ ...articleInput, word: "ríe", context: "Ana se ⟦ríe⟧ mucho." })) events.push(event);
+    expect(JSON.stringify(events)).not.toContain("PRIVATE_REASONING");
+    expect(events.at(-1)).toMatchObject({ type: "done", explanation: result });
+  });
+
+  it("never emits a successful article completion when the stream has only the legacy fields", async () => {
+    const text = successResponse().content[0].text;
+    const provider = new MiniMaxWordExplanationProvider({
+      apiKey: "test-key", fetchImplementation: async () => streamResponse([
+        "data: " + JSON.stringify({ type: "content_block_delta", delta: { type: "text_delta", text } }) + "\n\n",
+        'data: {"type":"message_stop"}\n\n',
+      ]),
+    });
+    const events: string[] = [];
+    const consume = async () => { for await (const event of provider.explainStream({ ...input, detail: "article" })) events.push(event.type); };
+    await expect(consume()).rejects.toMatchObject({ code: "provider-response-invalid" });
+    expect(events).toEqual(["delta"]);
+  });
+
+  it.each([input, sentenceInput])("allows a translated example without a conjugation for $word", async (selection) => {
+    const value = { ...JSON.parse(successResponse().content[0].text), exampleTranslation: "我们明天在咖啡馆见。", conjugation: null };
+    const provider = new MiniMaxWordExplanationProvider({
+      apiKey: "test-key", fetchImplementation: async () => response({ content: [{ type: "text", text: JSON.stringify(value) }] }),
+    });
+    await expect(provider.explain({ ...selection, detail: "article" })).resolves.toMatchObject(value);
+  });
+
+  it.each([
+    { exampleTranslation: undefined },
+    { exampleTranslation: "Spanish only" },
+    { exampleTranslation: "文".repeat(501) },
+    { conjugation: undefined },
+    { conjugation: { infinitive: "fue", reason: "第三人称单数。" } },
+    { conjugation: { infinitive: "ir", reason: "no Chinese" } },
+    { conjugation: { infinitive: "ir" } },
+    { conjugation: { ...articleResult.conjugation, extra: true } },
+    { extra: true },
+  ])("rejects incomplete or invalid article fields (case %#)", async (override) => {
+    const text = JSON.stringify({ ...articleResult, ...override });
+    const provider = new MiniMaxWordExplanationProvider({
+      apiKey: "test-key", fetchImplementation: async () => response({ content: [{ type: "text", text }] }),
+    });
+    await expect(provider.explain(articleInput)).rejects.toMatchObject({ code: "provider-response-invalid" });
+  });
+
+  it("rejects conjugations for sentence selections and preserves the four-field default contract", async () => {
+    const provider = new MiniMaxWordExplanationProvider({
+      apiKey: "test-key", fetchImplementation: async () => response({ content: [{ type: "text", text: JSON.stringify(articleResult) }] }),
+    });
+    await expect(provider.explain({ ...sentenceInput, detail: "article" })).rejects.toMatchObject({ code: "provider-response-invalid" });
+    await expect(provider.explain(input)).rejects.toMatchObject({ code: "provider-response-invalid" });
+  });
+
   it("sends the word and sentence context without exposing secrets in the result", async () => {
     let request: RequestInit | undefined;
     const fetchImplementation = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
@@ -135,6 +239,20 @@ describe("MiniMaxWordExplanationProvider", () => {
     expect(events.at(-1)).toMatchObject({ type: "done", explanation: { meaning: "咖啡", provider: "minimax" } });
   });
 
+  it.each(["max_tokens", "unexpected-eof"])("rejects %s without emitting successful completion", async (ending) => {
+    const json = JSON.stringify({ partOfSpeech: "noun", meaning: "coffee", contextualMeaning: "cafe", example: "Un café." });
+    const chunks = [`data: ${JSON.stringify({ type: "content_block_delta", delta: { type: "text_delta", text: json } })}\n\n`];
+    if (ending === "max_tokens") chunks.push(
+      `data: ${JSON.stringify({ type: "message_delta", delta: { stop_reason: "max_tokens" } })}\n\n`,
+      `data: ${JSON.stringify({ type: "message_stop" })}\n\n`,
+    );
+    const provider = new MiniMaxWordExplanationProvider({ apiKey: "test-key", fetchImplementation: vi.fn(async () => streamResponse(chunks)) });
+    const events: Array<{ type: string }> = [];
+    const consume = async () => { for await (const event of provider.explainStream(input)) events.push(event); };
+    await expect(consume()).rejects.toMatchObject({ code: "provider-response-invalid" });
+    expect(events.some((event) => event.type === "done")).toBe(false);
+  });
+
   it("rejects malformed streams after collecting deltas", async () => {
     const provider = new MiniMaxWordExplanationProvider({
       apiKey: "test-key",
@@ -172,6 +290,78 @@ describe("MiniMaxWordExplanationProvider", () => {
       fetchImplementation: vi.fn(async () => response({ error: "provider secret" }, status)),
     });
     await expect(provider.explain(input)).rejects.toMatchObject({ code, retryable });
+  });
+
+  it.each([
+    ["15", 15],
+    ["Wed, 16 Dec 2026 10:00:12 GMT", 12],
+    ["999999", 86_400],
+    ["Wed, 16 Dec 2026 09:00:00 GMT", undefined],
+    ["0", undefined],
+    ["-7", undefined],
+    ["2.5", undefined],
+    ["invalid", undefined],
+    [null, undefined],
+  ] as const)("reports a bounded Retry-After for HTTP 429 (%s) without replaying", async (header, seconds) => {
+    const fetchImplementation = vi.fn(async () => new Response("not JSON", {
+      status: 429, headers: header === null ? {} : { "retry-after": header },
+    }));
+    const provider = new MiniMaxWordExplanationProvider({
+      apiKey: "test-key", fetchImplementation, clock: () => Date.parse("2026-12-16T10:00:00Z"),
+    });
+    const expected = { code: "provider-rate-limited", retryable: true, retryAfterSeconds: seconds };
+    await expect(provider.explain(input)).rejects.toMatchObject(expected);
+    await expect(provider.explainStream(input)[Symbol.asyncIterator]().next()).rejects.toMatchObject(expected);
+    expect(fetchImplementation).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { base_resp: { status_code: 1008 } },
+    { error: { code: "2053" } },
+    { error: { type: "rate_limit_error", message: "Limit reached (2056)" } },
+    { code: 2067 },
+    { error: { type: "insufficient_quota" } },
+    { error: { message: "insufficient balance" } },
+  ])("distinguishes explicit provider quota exhaustion on HTTP 429 (%j)", async (payload) => {
+    const fetchImplementation = vi.fn(async () => response(
+      { ...payload, request_id: "private-request" }, 429, { "retry-after": "4" },
+    ));
+    const provider = new MiniMaxWordExplanationProvider({ apiKey: "test-key", fetchImplementation });
+    const expected = { code: "provider-quota-exhausted", retryable: false, retryAfterSeconds: 4 };
+    await expect(provider.explain(input)).rejects.toMatchObject(expected);
+    await expect(provider.explainStream(input)[Symbol.asyncIterator]().next()).rejects.toMatchObject(expected);
+    expect(fetchImplementation).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["rate_limit_error", "private vendor diagnostic (1002)", "provider-rate-limited", 7],
+    ["rate_limit_error", "private vendor diagnostic (1008)", "provider-quota-exhausted", 7],
+    ["api_error", "private vendor diagnostic", "provider-response-invalid", undefined],
+  ] as const)("stops and releases the stream on %s (%s), even after valid text", async (type, message, code, seconds) => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const text = successResponse().content[0].text;
+        const data = [
+          { type: "content_block_delta", delta: { type: "text_delta", text } },
+          { type: "error", error: { type, message } },
+          { type: "message_stop" },
+        ].map((event) => "data: " + JSON.stringify(event) + "\n\n").join("");
+        controller.enqueue(new TextEncoder().encode(data));
+      },
+      cancel,
+    });
+    const fetchImplementation = vi.fn(async () => new Response(body, { headers: { "retry-after": "7" } }));
+    const provider = new MiniMaxWordExplanationProvider({ apiKey: "test-key", fetchImplementation });
+    const events: string[] = [];
+    const consume = async () => { for await (const event of provider.explainStream(input)) events.push(event.type); };
+    const result = consume();
+    await expect(result).rejects.toMatchObject({ code, retryAfterSeconds: seconds });
+    await expect(result).rejects.not.toThrow("private vendor diagnostic");
+    expect(events).toEqual(["delta"]);
+    expect(fetchImplementation).toHaveBeenCalledOnce();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(body.locked).toBe(false);
   });
 
   it("loads endpoint and key from the server environment through its factory", async () => {

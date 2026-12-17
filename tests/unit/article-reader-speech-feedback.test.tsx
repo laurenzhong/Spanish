@@ -29,14 +29,17 @@ const publishedBundle = (): ContentBundle => {
 async function renderReader() {
   const result = await getArticle(new BundleArticleRepository(publishedBundle()), "article.sueno-first-cafe@1");
   if (!result.article) throw new Error("fixture article not found");
-  render(<ArticleReader article={result.article} />);
-  // Open the Explain panel on the first word, exactly like a reader would.
+  render(<ArticleReader article={result.article} examples={{
+    "después": [{ text: "¿Qué pasó después?", translation: "之后怎么样了?", sentenceId: 2001718, translationId: 9839427,
+      sentenceOwner: "marcelostockle", translationOwner: "GlossaMatik", sentenceLicense: "CC BY 2.0 FR", translationLicense: "CC BY 2.0 FR" }],
+  }} />);
+  // Only the word activation should initiate playback.
   const token = screen.getAllByRole("button").find((button) => button.classList.contains("reader-token"));
   if (!token) throw new Error("reader token missing");
   const user = userEvent.setup();
   await user.click(token);
   const panel = screen.getByRole("dialog", { name: "解释" });
-  return { user, panel, word: token.textContent ?? "" };
+  return { user, panel, token, word: token.textContent ?? "" };
 }
 
 describe("article reader read-aloud feedback", () => {
@@ -55,9 +58,16 @@ describe("article reader read-aloud feedback", () => {
     vi.unstubAllGlobals();
   });
 
+  it("reads a glossary word exactly once per click, including a repeat click", async () => {
+    const { user, token, word } = await renderReader();
+    expect(speech.attempts).toMatchObject([{ text: word, lang: "es-ES", rate: 1 }]);
+    await act(async () => { speech.attempts[0].onend?.(); });
+    await user.click(token);
+    expect(speech.attempts.map((attempt) => attempt.text)).toEqual([word, word]);
+  });
+
   it("reports preparation failures and leaves the read-aloud button usable", async () => {
-    const { user, panel, word } = await renderReader();
-    await user.click(within(panel).getByRole("button", { name: `朗读 ${word}` }));
+    const { panel, word } = await renderReader();
     expect(speech.attempts).toHaveLength(1);
     await act(async () => { speech.attempts[0].onerror?.(); });
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("暂时无法朗读"));
@@ -69,7 +79,6 @@ describe("article reader read-aloud feedback", () => {
     const { user, panel, word } = await renderReader();
     const button = within(panel).getByRole("button", { name: `朗读 ${word}` });
 
-    await user.click(button);
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(within(panel).getByRole("status")).toHaveTextContent("正在朗读");
 
@@ -81,8 +90,7 @@ describe("article reader read-aloud feedback", () => {
 
   it("shows preparation until the browser confirms that speech started", async () => {
     const spoken = speech.attempts;
-    const { user, panel, word } = await renderReader();
-    await user.click(within(panel).getByRole("button", { name: `朗读 ${word}` }));
+    const { panel } = await renderReader();
     expect(within(panel).getByRole("status")).toHaveTextContent("正在准备语音");
     expect(within(panel).getByRole("status")).not.toHaveTextContent("正在朗读");
     await act(async () => { spoken[0].onstart?.(); });
@@ -92,12 +100,11 @@ describe("article reader read-aloud feedback", () => {
   it("keeps the newer word active when an older speech attempt settles", async () => {
     const spoken = speech.attempts;
     speech.speak.mockImplementation((attempt) => attempt.onstart?.());
-    const { user, panel, word } = await renderReader();
-    await user.click(within(panel).getByRole("button", { name: `朗读 ${word}` }));
+    const { user, word } = await renderReader();
     const nextToken = screen.getAllByRole("button").filter((button) => button.classList.contains("reader-token"))[1];
     await user.click(nextToken);
     const nextButton = within(screen.getByRole("dialog", { name: "解释" })).getByRole("button", { name: `朗读 ${nextToken.textContent}` });
-    await user.click(nextButton);
+    expect(spoken.map((attempt) => attempt.text)).toEqual([word, nextToken.textContent]);
 
     expect(nextButton).toHaveAttribute("aria-pressed", "true");
     await act(async () => { spoken[0].onerror?.({ error: "interrupted" } as SpeechSynthesisErrorEvent); });
@@ -108,7 +115,7 @@ describe("article reader read-aloud feedback", () => {
 
   it("clears the error when the reader retries successfully", async () => {
     const { user, panel, word } = await renderReader();
-    await user.click(within(panel).getByRole("button", { name: `朗读 ${word}` }));
+    expect(speech.attempts).toHaveLength(1);
     await act(async () => { speech.attempts[0].onerror?.(); });
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("暂时无法朗读"));
     speech.state.completeImmediately = true;
